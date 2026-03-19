@@ -32,11 +32,11 @@ export default function ImportPage() {
     return { results: data.results ?? data, sessionId: data.sessionId };
   }
 
-  async function handleSubmit(text: string, title: string) {
+  async function handleSubmit(text: string) {
     setIsLoading(true);
-    setBatch({ total: 1, completed: 0, statuses: ['loading'], fileNames: [title || 'テキスト'] });
+    setBatch({ total: 1, completed: 0, statuses: ['loading'], fileNames: ['テキスト'] });
     try {
-      const { results, sessionId } = await extractOne(text, title);
+      const { results, sessionId } = await extractOne(text, '');
       setBatch((prev) => prev && ({ ...prev, completed: 1, statuses: ['done'] }));
       sessionStorage.setItem('extractionResults', JSON.stringify(results));
       if (sessionId) {

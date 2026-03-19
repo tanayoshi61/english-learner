@@ -2,7 +2,6 @@
 
 import { useCallback, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 
 export interface FileEntry {
@@ -11,7 +10,7 @@ export interface FileEntry {
 }
 
 interface TextInputProps {
-  onSubmit: (text: string, title: string) => void;
+  onSubmit: (text: string) => void;
   onSubmitBatch: (files: FileEntry[]) => void;
   isLoading: boolean;
 }
@@ -21,7 +20,6 @@ function isAcceptedFile(file: File): boolean {
 }
 
 export default function TextInput({ onSubmit, onSubmitBatch, isLoading }: TextInputProps) {
-  const [title, setTitle] = useState('');
   const [text, setText] = useState('');
   const [files, setFiles] = useState<FileEntry[]>([]);
   const [dragging, setDragging] = useState(false);
@@ -107,7 +105,7 @@ export default function TextInput({ onSubmit, onSubmitBatch, isLoading }: TextIn
     if (files.length > 0) {
       onSubmitBatch(files);
     } else if (text.trim()) {
-      onSubmit(text, title);
+      onSubmit(text);
     }
   }
 
@@ -194,18 +192,6 @@ export default function TextInput({ onSubmit, onSubmitBatch, isLoading }: TextIn
             <div className="flex-1 border-t border-slate-200" />
             <span className="px-3 text-xs text-slate-400">または直接入力</span>
             <div className="flex-1 border-t border-slate-200" />
-          </div>
-          <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">
-              タイトル（任意）
-            </label>
-            <Input
-              type="text"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="例: 週次定例 2026-03-19"
-              disabled={isLoading}
-            />
           </div>
           <div>
             <label className="block text-sm font-medium text-slate-700 mb-1">
