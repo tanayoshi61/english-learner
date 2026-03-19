@@ -12,6 +12,7 @@ const RATING_QUALITY: Record<SRSRating, number> = {
   hard: 3,
   good: 4,
   easy: 5,
+  retire: -1,
 };
 
 function addDays(days: number): string {

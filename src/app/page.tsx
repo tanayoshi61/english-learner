@@ -2,9 +2,9 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import RadarChart from '@/components/RadarChart';
 
 interface Passage {
   domain: string;
@@ -19,9 +19,19 @@ interface PracticeData {
   unused_phrases: string[];
 }
 
+interface EvalStats {
+  count: number;
+  avgFluencyCoherence: number;
+  avgLexicalResource: number;
+  avgGrammaticalRange: number;
+  avgPronunciation: number;
+  avgOverall: number;
+}
+
 export default function DashboardPage() {
   const [dueCount, setDueCount] = useState<number | null>(null);
   const [totalCount, setTotalCount] = useState<number | null>(null);
+  const [evalStats, setEvalStats] = useState<EvalStats | null>(null);
   const [loading, setLoading] = useState(true);
   const [practice, setPractice] = useState<PracticeData | null>(null);
   const [generating, setGenerating] = useState(false);
@@ -29,9 +39,10 @@ export default function DashboardPage() {
   useEffect(() => {
     async function fetchStats() {
       try {
-        const [reviewRes, phrasesRes] = await Promise.all([
+        const [reviewRes, phrasesRes, evalRes] = await Promise.all([
           fetch('/api/review'),
           fetch('/api/phrases'),
+          fetch('/api/evaluate'),
         ]);
         if (reviewRes.ok) {
           const reviewData = await reviewRes.json();
@@ -41,6 +52,12 @@ export default function DashboardPage() {
           const phrasesData = await phrasesRes.json();
           const phrases = Array.isArray(phrasesData) ? phrasesData : phrasesData.phrases ?? [];
           setTotalCount(phrases.length);
+        }
+        if (evalRes.ok) {
+          const evalData = await evalRes.json();
+          if (evalData.stats && evalData.stats.count > 0) {
+            setEvalStats(evalData.stats);
+          }
         }
       } catch {
         // silently ignore
@@ -72,30 +89,42 @@ export default function DashboardPage() {
         <p className="text-slate-500 mt-1 text-sm">会議の文字起こしから英語表現を学びましょう</p>
       </div>
 
-      <div className="grid grid-cols-2 gap-4 sm:grid-cols-2">
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium text-slate-500">今日の復習</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <p className="text-3xl font-bold text-slate-900">
-              {loading ? '...' : (dueCount ?? 0)}
-            </p>
-            <p className="text-xs text-slate-400 mt-1">件</p>
-          </CardContent>
-        </Card>
+      <div className="flex gap-4 items-stretch">
+        {/* Stats */}
+        <div className="flex items-center gap-6 bg-white rounded-lg border border-slate-200 px-5 py-3 shrink-0">
+          <div className="flex items-baseline gap-1.5">
+            <span className="text-2xl font-bold text-slate-900">{loading ? '...' : (dueCount ?? 0)}</span>
+            <span className="text-xs text-slate-400">件の復習</span>
+          </div>
+          <div className="w-px h-6 bg-slate-200" />
+          <div className="flex items-baseline gap-1.5">
+            <span className="text-2xl font-bold text-slate-900">{loading ? '...' : (totalCount ?? 0)}</span>
+            <span className="text-xs text-slate-400">フレーズ</span>
+          </div>
+        </div>
 
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium text-slate-500">総フレーズ数</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <p className="text-3xl font-bold text-slate-900">
-              {loading ? '...' : (totalCount ?? 0)}
-            </p>
-            <p className="text-xs text-slate-400 mt-1">件</p>
-          </CardContent>
-        </Card>
+        {/* Radar chart */}
+        {evalStats && (
+          <div className="flex-1 bg-white rounded-lg border border-slate-200 px-4 py-3 flex items-center gap-4">
+            <RadarChart
+              labels={['FC', 'LR', 'GRA', 'P']}
+              values={[
+                evalStats.avgFluencyCoherence,
+                evalStats.avgLexicalResource,
+                evalStats.avgGrammaticalRange,
+                evalStats.avgPronunciation,
+              ]}
+              maxValue={9}
+              size={160}
+            />
+            <div>
+              <p className="text-xs text-slate-400 mb-1">IELTS Speaking</p>
+              <span className="text-2xl font-bold text-blue-600">{evalStats.avgOverall.toFixed(1)}</span>
+              <span className="text-sm text-slate-400 ml-1">/ 9.0</span>
+              <p className="text-xs text-slate-400 mt-1">{evalStats.count} 回の評価</p>
+            </div>
+          </div>
+        )}
       </div>
 
       <div className="flex gap-3">
@@ -110,14 +139,14 @@ export default function DashboardPage() {
       {/* Practice dialogue section */}
       <div>
         <div className="flex items-center justify-between mb-3">
-          <h2 className="text-base font-semibold text-slate-800">音読プラクティス</h2>
+          <h2 className="text-base font-semibold text-slate-800">Today&apos;s Sentence</h2>
           <Button
             variant="outline"
             size="sm"
             onClick={generatePractice}
             disabled={generating || (totalCount !== null && totalCount === 0)}
           >
-            {generating ? '生成中...' : practice ? '再生成' : '文章を生成'}
+            {generating ? 'Generating...' : practice ? 'Regenerate' : 'Generate'}
           </Button>
         </div>
 
@@ -133,13 +162,13 @@ export default function DashboardPage() {
           <div className="text-center py-8 text-slate-400 bg-white rounded-lg border border-slate-200">
             {totalCount === 0 ? (
               <>
-                <p>フレーズをインポートすると音読用の会話文を生成できます</p>
+                <p>フレーズをインポートするとセンテンスを生成できます</p>
                 <Link href="/import" className="text-slate-600 underline text-sm mt-2 block">
                   テキストをインポートする
                 </Link>
               </>
             ) : (
-              <p>「文章を生成」で蓄積フレーズを使った音読文を作成</p>
+              <p>「Generate」で蓄積フレーズを使ったセンテンスを生成</p>
             )}
           </div>
         )}

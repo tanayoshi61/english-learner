@@ -1,6 +1,6 @@
 import Database from 'better-sqlite3';
 import path from 'path';
-import { Session, Phrase, Translation, Review, ExtractionResult } from '@/types';
+import { Session, Phrase, Translation, Review, ExtractionResult, Evaluation } from '@/types';
 
 let db: Database.Database | null = null;
 
@@ -53,6 +53,20 @@ function initializeTables(database: Database.Database): void {
       next_review TEXT DEFAULT (date('now')),
       last_reviewed TEXT,
       retired INTEGER DEFAULT 0
+    );
+
+    CREATE TABLE IF NOT EXISTS evaluations (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      target_sentence TEXT NOT NULL,
+      user_transcript TEXT NOT NULL,
+      fluency_coherence REAL NOT NULL,
+      lexical_resource REAL NOT NULL,
+      grammatical_range REAL NOT NULL,
+      pronunciation REAL NOT NULL,
+      overall_score REAL NOT NULL,
+      feedback TEXT NOT NULL,
+      improvements TEXT NOT NULL,
+      created_at TEXT DEFAULT (datetime('now'))
     );
   `);
 
@@ -219,6 +233,58 @@ export function getDueReviews(): Phrase[] {
 export function retirePhrase(phraseId: number): void {
   const database = getDb();
   database.prepare('UPDATE reviews SET retired = 1 WHERE phrase_id = ?').run(phraseId);
+}
+
+export function createEvaluation(
+  targetSentence: string,
+  userTranscript: string,
+  fluencyCoherence: number,
+  lexicalResource: number,
+  grammaticalRange: number,
+  pronunciation: number,
+  overallScore: number,
+  feedback: string,
+  improvements: string
+): Evaluation {
+  const database = getDb();
+  const stmt = database.prepare(
+    `INSERT INTO evaluations (target_sentence, user_transcript, fluency_coherence, lexical_resource, grammatical_range, pronunciation, overall_score, feedback, improvements)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *`
+  );
+  return stmt.get(targetSentence, userTranscript, fluencyCoherence, lexicalResource, grammaticalRange, pronunciation, overallScore, feedback, improvements) as Evaluation;
+}
+
+export function getEvaluations(limit = 50): Evaluation[] {
+  const database = getDb();
+  return database.prepare('SELECT * FROM evaluations ORDER BY created_at DESC LIMIT ?').all(limit) as Evaluation[];
+}
+
+export function getEvaluationStats(): {
+  count: number;
+  avgFluencyCoherence: number;
+  avgLexicalResource: number;
+  avgGrammaticalRange: number;
+  avgPronunciation: number;
+  avgOverall: number;
+} {
+  const database = getDb();
+  const row = database.prepare(
+    `SELECT COUNT(*) as count,
+            AVG(fluency_coherence) as avgFC,
+            AVG(lexical_resource) as avgLR,
+            AVG(grammatical_range) as avgGR,
+            AVG(pronunciation) as avgP,
+            AVG(overall_score) as avgO
+     FROM evaluations`
+  ).get() as { count: number; avgFC: number | null; avgLR: number | null; avgGR: number | null; avgP: number | null; avgO: number | null };
+  return {
+    count: row.count,
+    avgFluencyCoherence: +(row.avgFC ?? 0).toFixed(1),
+    avgLexicalResource: +(row.avgLR ?? 0).toFixed(1),
+    avgGrammaticalRange: +(row.avgGR ?? 0).toFixed(1),
+    avgPronunciation: +(row.avgP ?? 0).toFixed(1),
+    avgOverall: +(row.avgO ?? 0).toFixed(1),
+  };
 }
 
 export function updateReview(

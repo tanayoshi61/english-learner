@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import SpeechRecorder from '@/components/SpeechRecorder';
 
 interface Passage {
   domain: string;
@@ -48,13 +49,13 @@ export default function PracticePage() {
     <div className="space-y-6 py-6">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">音読プラクティス</h1>
+          <h1 className="text-2xl font-bold text-slate-900">Today&apos;s Sentence</h1>
           <p className="text-slate-500 mt-1 text-sm">
-            蓄積フレーズを使った文章で、文脈の中で定着させましょう
+            蓄積フレーズを使ったセンテンスで、文脈の中で定着させましょう
           </p>
         </div>
         <Button onClick={generate} disabled={loading}>
-          {loading ? '生成中...' : data ? '再生成' : '文章を生成'}
+          {loading ? 'Generating...' : data ? 'Regenerate' : 'Generate'}
         </Button>
       </div>
 
@@ -108,6 +109,10 @@ export default function PracticePage() {
                     ))}
                   </div>
                 )}
+
+                <div className="border-t border-slate-100 pt-3">
+                  <SpeechRecorder targetSentence={passage.sentence} />
+                </div>
               </div>
             ))}
           </div>
@@ -144,8 +149,8 @@ export default function PracticePage() {
 
       {!data && !loading && !error && (
         <div className="text-center py-16 text-slate-400">
-          <p>「文章を生成」をクリックすると、蓄積されたフレーズを使った</p>
-          <p>3つの音読用センテンスが生成されます。</p>
+          <p>「Generate」をクリックすると、蓄積されたフレーズを使った</p>
+          <p>3つのセンテンスが生成されます。</p>
         </div>
       )}
     </div>

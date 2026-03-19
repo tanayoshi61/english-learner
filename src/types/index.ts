@@ -51,3 +51,17 @@ export interface ExtractionResult {
 }
 
 export type SRSRating = 'again' | 'hard' | 'good' | 'easy' | 'retire';
+
+export interface Evaluation {
+  id: number;
+  target_sentence: string;
+  user_transcript: string;
+  fluency_coherence: number;
+  lexical_resource: number;
+  grammatical_range: number;
+  pronunciation: number;
+  overall_score: number;
+  feedback: string;
+  improvements: string;
+  created_at: string;
+}
