@@ -97,19 +97,6 @@ export default function PracticePage() {
                   </p>
                 )}
 
-                {passage.phrases_used.length > 0 && (
-                  <div className="flex flex-wrap gap-1.5">
-                    {passage.phrases_used.map((jp, j) => (
-                      <span
-                        key={j}
-                        className="text-xs px-2 py-0.5 rounded-full bg-amber-50 text-amber-700"
-                      >
-                        {jp}
-                      </span>
-                    ))}
-                  </div>
-                )}
-
                 <div className="border-t border-slate-100 pt-3">
                   <SpeechRecorder targetSentence={passage.sentence} />
                 </div>

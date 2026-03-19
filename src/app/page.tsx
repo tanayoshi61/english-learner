@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import RadarChart from '@/components/RadarChart';
+import SpeechRecorder from '@/components/SpeechRecorder';
 
 interface Passage {
   domain: string;
@@ -176,12 +177,15 @@ export default function DashboardPage() {
         {practice && !generating && (
           <div className="space-y-3">
             {practice.passages.map((passage, i) => (
-              <div key={i} className="bg-white rounded-lg border border-slate-200 p-4">
-                <Badge variant="secondary" className="text-xs mb-2">{passage.domain}</Badge>
+              <div key={i} className="bg-white rounded-lg border border-slate-200 p-4 space-y-2">
+                <Badge variant="secondary" className="text-xs">{passage.domain}</Badge>
                 <p className="text-slate-900 leading-relaxed text-sm">{passage.sentence}</p>
                 {passage.translation && (
-                  <p className="text-slate-500 leading-relaxed text-xs mt-1">{passage.translation}</p>
+                  <p className="text-slate-500 leading-relaxed text-xs">{passage.translation}</p>
                 )}
+                <div className="border-t border-slate-100 pt-2">
+                  <SpeechRecorder targetSentence={passage.sentence} />
+                </div>
               </div>
             ))}
 

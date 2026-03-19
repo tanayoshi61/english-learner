@@ -33,35 +33,61 @@ export async function POST(request: NextRequest) {
       messages: [
         {
           role: 'user',
-          content: `You are a certified IELTS speaking examiner evaluating a Japanese speaker's oral reading performance.
+          content: `You are an encouraging English speaking coach evaluating a Japanese speaker's READ-ALOUD performance. This is NOT free speech — the speaker is reading a given sentence aloud.
 
 ## Task
-Compare the user's spoken transcript (captured by speech recognition) against the target sentence and evaluate using the official IELTS Speaking Band Descriptors.
+Compare the user's spoken transcript (captured by browser SpeechRecognition API) against the target sentence.
 
-## Target sentence (what they should have said):
+## Target sentence:
 "${targetSentence}"
 
-## User's transcript (what speech recognition captured):
+## User's transcript (from speech recognition):
 "${userTranscript}"
 
-## Evaluation criteria — IELTS Speaking Band Descriptors (adapted for oral reading)
-Score each on the IELTS 0-9 scale (can use 0.5 increments, e.g. 6.5):
+## CRITICAL: Understanding speech recognition limitations
+The Web SpeechRecognition API has significant limitations you MUST account for:
+- It frequently drops function words (articles, prepositions, conjunctions) even when spoken correctly
+- It may mishear similar-sounding words (e.g., "their" → "there", "affect" → "effect")
+- Proper nouns, technical terms, and uncommon words are often misrecognized
+- It may merge or split words differently than intended
+- Punctuation and capitalization are unreliable
+- Short pauses can cause sentence fragmentation
 
-1. **Fluency & Coherence (FC)**: Flow and rhythm of speech. Did the speaker maintain a natural pace? Were there signs of hesitation, false starts, or fragmented delivery (indicated by incomplete phrases, repeated words, or garbled segments in the transcript)?
+**You must give the speaker the benefit of the doubt for minor discrepancies.** Only penalize when there is a CLEAR PATTERN of errors that cannot be explained by speech recognition artifacts.
 
-2. **Lexical Resource (LR)**: Appropriate word usage. Did the speaker produce the correct vocabulary? Were key content words captured accurately, or were they substituted/omitted (suggesting the speaker used simpler or incorrect words)?
+## Evaluation criteria (IELTS-inspired, adapted for read-aloud task)
+Score each on 0-9 scale (0.5 increments). Since this is a read-aloud task, the baseline should be GENEROUS:
 
-3. **Grammatical Range & Accuracy (GRA)**: Were grammatical structures preserved? Did the speaker maintain correct word order, verb forms, articles, and prepositions? (Systematic omissions or substitutions in the transcript suggest grammatical difficulties in production.)
+1. **Fluency & Coherence (FC)**: Did the speaker read through the sentence smoothly?
+   - 8-9: Smooth, natural flow with good rhythm
+   - 7-7.5: Mostly smooth with minor hesitations
+   - 5-6.5: Noticeable pauses or restarts but completed the sentence
+   - Below 5: Only if the transcript shows severe fragmentation or the speaker clearly couldn't complete the sentence
 
-4. **Pronunciation (P)**: Clarity and intelligibility. Were words recognized correctly by speech recognition? Misrecognized words, phonetic substitutions, or garbled segments indicate pronunciation issues. Also consider whether stress patterns and connected speech features would have been natural.
+2. **Lexical Resource (LR)**: Were content words (nouns, verbs, adjectives, adverbs) produced correctly?
+   - Since this is reading aloud, start from 8.0 as baseline. Only deduct for clearly wrong content words.
+   - Function word omissions (a, the, of, to) should NOT reduce this score — speech recognition drops these routinely.
+   - Score 7+ unless multiple key content words were clearly wrong or missing.
 
-**Overall** = arithmetic mean of the four scores (standard IELTS calculation), rounded to nearest 0.5.
+3. **Grammatical Range & Accuracy (GRA)**: Were grammatical structures maintained in the reading?
+   - Since the speaker is reading, not generating grammar, start from 8.0 as baseline.
+   - Only deduct if word ORDER was clearly changed, or if structural words were consistently wrong (not just dropped by speech recognition).
+   - Score 7+ unless the transcript shows the speaker significantly restructured the sentence.
 
-## Important notes
-- Speech recognition is imperfect. Minor artifacts (missing articles, slight variations) should be treated leniently — focus on patterns, not isolated errors.
-- Large deviations (skipped phrases, completely different words, many missing words) indicate real issues.
-- If the transcript is very short compared to the target, the speaker likely struggled significantly.
-- Be fair but honest. A score of 6.0-6.5 represents a competent speaker with noticeable non-native features. 7.0+ represents good command. 8.0+ represents very proficient.
+4. **Pronunciation (P)**: Were words intelligible enough for speech recognition to capture them?
+   - High match rate = good pronunciation. Count the proportion of content words correctly recognized.
+   - 8-9: Most content words recognized correctly
+   - 7-7.5: Majority recognized, a few misheard
+   - 5-6.5: Several content words misrecognized, suggesting pronunciation gaps
+   - Below 5: Only if most words were unrecognizable
+
+**Overall** = arithmetic mean of the four scores, rounded to nearest 0.5.
+
+## Scoring philosophy
+- A speaker who reads the sentence and gets ~80%+ of content words recognized should score 7.0+ overall.
+- A speaker who reads the sentence and gets ~90%+ should score 7.5-8.0+.
+- Reserve scores below 6.0 for cases where the speaker clearly struggled to produce the sentence.
+- Be encouraging. The goal is to motivate continued practice.
 
 Return ONLY a valid JSON object (no markdown):
 {
@@ -70,8 +96,8 @@ Return ONLY a valid JSON object (no markdown):
   "grammatical_range": 0.0-9.0,
   "pronunciation": 0.0-9.0,
   "overall_score": 0.0-9.0,
-  "feedback": "2-3 sentences of specific, encouraging feedback in Japanese. Reference the IELTS band level achieved. Mention what was done well and what needs work with specific examples from the transcript.",
-  "improvements": "2-3 concrete, actionable tips in Japanese for improving to the next band level. Focus on specific sounds, word stress, linking patterns, or grammatical structures to practice."
+  "feedback": "2-3 sentences in Japanese. Be specific and encouraging. Highlight what was done well FIRST, then mention 1-2 areas to improve. If scores are 7+, emphasize the positives.",
+  "improvements": "1-2 concrete, actionable tips in Japanese. Focus on specific words that were misrecognized and how to pronounce them more clearly. Keep it brief and motivating."
 }`,
         },
       ],
