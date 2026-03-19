@@ -4,13 +4,27 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import type { Phrase } from '@/types';
+import { Button } from '@/components/ui/button';
+
+interface Passage {
+  domain: string;
+  sentence: string;
+  translation: string;
+  phrases_used: string[];
+  tips: string;
+}
+
+interface PracticeData {
+  passages: Passage[];
+  unused_phrases: string[];
+}
 
 export default function DashboardPage() {
   const [dueCount, setDueCount] = useState<number | null>(null);
   const [totalCount, setTotalCount] = useState<number | null>(null);
-  const [recentPhrases, setRecentPhrases] = useState<Phrase[]>([]);
   const [loading, setLoading] = useState(true);
+  const [practice, setPractice] = useState<PracticeData | null>(null);
+  const [generating, setGenerating] = useState(false);
 
   useEffect(() => {
     async function fetchStats() {
@@ -25,18 +39,31 @@ export default function DashboardPage() {
         }
         if (phrasesRes.ok) {
           const phrasesData = await phrasesRes.json();
-          const phrases: Phrase[] = Array.isArray(phrasesData) ? phrasesData : phrasesData.phrases ?? [];
+          const phrases = Array.isArray(phrasesData) ? phrasesData : phrasesData.phrases ?? [];
           setTotalCount(phrases.length);
-          setRecentPhrases(phrases.slice(0, 5));
         }
       } catch {
-        // silently ignore fetch errors on dashboard
+        // silently ignore
       } finally {
         setLoading(false);
       }
     }
     fetchStats();
   }, []);
+
+  async function generatePractice() {
+    setGenerating(true);
+    try {
+      const res = await fetch('/api/practice', { method: 'POST' });
+      if (res.ok) {
+        setPractice(await res.json());
+      }
+    } catch {
+      // ignore
+    } finally {
+      setGenerating(false);
+    }
+  }
 
   return (
     <div className="space-y-6 py-6">
@@ -80,34 +107,60 @@ export default function DashboardPage() {
         </Link>
       </div>
 
+      {/* Practice dialogue section */}
       <div>
-        <h2 className="text-base font-semibold text-slate-800 mb-3">最近のフレーズ</h2>
-        {loading ? (
+        <div className="flex items-center justify-between mb-3">
+          <h2 className="text-base font-semibold text-slate-800">音読プラクティス</h2>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={generatePractice}
+            disabled={generating || (totalCount !== null && totalCount === 0)}
+          >
+            {generating ? '生成中...' : practice ? '再生成' : '文章を生成'}
+          </Button>
+        </div>
+
+        {generating && (
           <div className="space-y-2">
             {[1, 2, 3].map((i) => (
-              <div key={i} className="h-12 bg-slate-100 rounded-lg animate-pulse" />
+              <div key={i} className="h-16 bg-slate-100 rounded-lg animate-pulse" />
             ))}
           </div>
-        ) : recentPhrases.length === 0 ? (
-          <div className="text-center py-8 text-slate-400">
-            <p>まだフレーズがありません</p>
-            <Link href="/import" className="text-slate-600 underline text-sm mt-2 block">
-              テキストをインポートする
-            </Link>
+        )}
+
+        {!practice && !generating && (
+          <div className="text-center py-8 text-slate-400 bg-white rounded-lg border border-slate-200">
+            {totalCount === 0 ? (
+              <>
+                <p>フレーズをインポートすると音読用の会話文を生成できます</p>
+                <Link href="/import" className="text-slate-600 underline text-sm mt-2 block">
+                  テキストをインポートする
+                </Link>
+              </>
+            ) : (
+              <p>「文章を生成」で蓄積フレーズを使った音読文を作成</p>
+            )}
           </div>
-        ) : (
-          <div className="divide-y divide-slate-100 border border-slate-200 rounded-lg bg-white overflow-hidden">
-            {recentPhrases.map((phrase) => (
-              <div key={phrase.id} className="flex items-center gap-3 px-4 py-3">
-                <p className="flex-1 font-medium text-slate-900">{phrase.japanese}</p>
-                {phrase.frequency > 1 && (
-                  <Badge variant="outline" className="text-xs shrink-0 font-mono">x{phrase.frequency}</Badge>
-                )}
-                {phrase.category && (
-                  <Badge variant="secondary" className="text-xs shrink-0">{phrase.category}</Badge>
+        )}
+
+        {practice && !generating && (
+          <div className="space-y-3">
+            {practice.passages.map((passage, i) => (
+              <div key={i} className="bg-white rounded-lg border border-slate-200 p-4">
+                <Badge variant="secondary" className="text-xs mb-2">{passage.domain}</Badge>
+                <p className="text-slate-900 leading-relaxed text-sm">{passage.sentence}</p>
+                {passage.translation && (
+                  <p className="text-slate-500 leading-relaxed text-xs mt-1">{passage.translation}</p>
                 )}
               </div>
             ))}
+
+            <div className="text-right">
+              <Link href="/practice" className="text-xs text-slate-500 hover:text-slate-700 underline">
+                詳細を見る
+              </Link>
+            </div>
           </div>
         )}
       </div>
