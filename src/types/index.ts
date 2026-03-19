@@ -1,0 +1,53 @@
+export interface Session {
+  id: number;
+  title: string | null;
+  source_text: string;
+  created_at: string;
+}
+
+export interface Phrase {
+  id: number;
+  session_id: number | null;
+  japanese: string;
+  context: string | null;
+  category: string | null;
+  frequency: number;
+  created_at: string;
+  translations?: Translation[];
+  review?: Review;
+}
+
+export interface Translation {
+  id: number;
+  phrase_id: number;
+  english: string;
+  pronunciation: string | null;
+  register: 'formal' | 'neutral' | 'casual';
+  usage_note: string | null;
+  example_sentence: string | null;
+}
+
+export interface Review {
+  id: number;
+  phrase_id: number;
+  ease_factor: number;
+  interval: number;
+  repetitions: number;
+  next_review: string;
+  last_reviewed: string | null;
+}
+
+export interface ExtractionResult {
+  japanese: string;
+  context: string;
+  category: string;
+  translations: {
+    english: string;
+    pronunciation: string;
+    register: 'formal' | 'neutral' | 'casual';
+    usage_note: string;
+    example_sentence: string;
+  }[];
+}
+
+export type SRSRating = 'again' | 'hard' | 'good' | 'easy' | 'retire';
