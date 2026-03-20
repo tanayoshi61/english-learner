@@ -1,6 +1,6 @@
 import Database from 'better-sqlite3';
 import path from 'path';
-import { Session, Phrase, Translation, Review, ExtractionResult, Evaluation } from '@/types';
+import { Session, Phrase, Translation, Paraphrase, Review, ExtractionResult, Evaluation } from '@/types';
 
 let db: Database.Database | null = null;
 
@@ -42,6 +42,14 @@ function initializeTables(database: Database.Database): void {
       register TEXT,
       usage_note TEXT,
       example_sentence TEXT
+    );
+
+    CREATE TABLE IF NOT EXISTS paraphrases (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      translation_id INTEGER REFERENCES translations(id) ON DELETE CASCADE,
+      english TEXT NOT NULL,
+      pronunciation TEXT,
+      nuance TEXT
     );
 
     CREATE TABLE IF NOT EXISTS reviews (
@@ -131,6 +139,19 @@ export function createTranslation(
   return stmt.get(phraseId, english, pronunciation, register, usageNote, exampleSentence) as Translation;
 }
 
+export function createParaphrase(
+  translationId: number,
+  english: string,
+  pronunciation: string | null,
+  nuance: string | null
+): Paraphrase {
+  const database = getDb();
+  const stmt = database.prepare(
+    'INSERT INTO paraphrases (translation_id, english, pronunciation, nuance) VALUES (?, ?, ?, ?) RETURNING *'
+  );
+  return stmt.get(translationId, english, pronunciation, nuance) as Paraphrase;
+}
+
 export function createReview(phraseId: number): Review {
   const database = getDb();
   const stmt = database.prepare(
@@ -159,10 +180,19 @@ export function getPhrases(search?: string, category?: string): Phrase[] {
   const translationsStmt = database.prepare(
     'SELECT * FROM translations WHERE phrase_id = ?'
   );
-  return phrases.map((phrase) => ({
-    ...phrase,
-    translations: translationsStmt.all(phrase.id) as Translation[],
-  }));
+  const paraphrasesStmt = database.prepare(
+    'SELECT * FROM paraphrases WHERE translation_id = ?'
+  );
+  return phrases.map((phrase) => {
+    const translations = translationsStmt.all(phrase.id) as Translation[];
+    return {
+      ...phrase,
+      translations: translations.map((t) => ({
+        ...t,
+        paraphrases: paraphrasesStmt.all(t.id) as Paraphrase[],
+      })),
+    };
+  });
 }
 
 export function getPhraseById(id: number): Phrase | null {

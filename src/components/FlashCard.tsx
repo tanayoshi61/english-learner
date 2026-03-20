@@ -92,6 +92,17 @@ export default function FlashCard({ phrase, onRate }: FlashCardProps) {
                   {t.example_sentence && (
                     <p className="text-xs text-slate-300 italic">&ldquo;{t.example_sentence}&rdquo;</p>
                   )}
+                  {t.paraphrases && t.paraphrases.length > 0 && (
+                    <div className="mt-1 space-y-0.5">
+                      {t.paraphrases.map((p, pi) => (
+                        <div key={pi} className="flex items-center gap-1.5 text-xs text-slate-400">
+                          <span className="text-slate-500">↳</span>
+                          <span className="text-slate-300">{p.english}</span>
+                          {p.pronunciation && <span className="font-mono text-slate-500">{p.pronunciation}</span>}
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
               ))}
             </div>

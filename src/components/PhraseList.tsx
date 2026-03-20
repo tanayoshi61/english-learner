@@ -111,6 +111,18 @@ export default function PhraseList({ phrases, onDelete }: PhraseListProps) {
                     {t.example_sentence && (
                       <p className="text-xs text-slate-600 italic">&ldquo;{t.example_sentence}&rdquo;</p>
                     )}
+                    {t.paraphrases && t.paraphrases.length > 0 && (
+                      <div className="mt-1 space-y-0.5">
+                        {t.paraphrases.map((p) => (
+                          <div key={p.id} className="flex items-center gap-1.5 text-xs text-slate-500">
+                            <span className="text-slate-300">↳</span>
+                            <span className="text-slate-700">{p.english}</span>
+                            {p.pronunciation && <span className="font-mono text-slate-400">{p.pronunciation}</span>}
+                            {p.nuance && <span className="text-slate-400">— {p.nuance}</span>}
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 ))}
               </div>

@@ -3,6 +3,7 @@ import {
   getPhrases,
   createPhrase,
   createTranslation,
+  createParaphrase,
   createReview,
 } from '@/lib/db';
 import { ExtractionResult, Phrase } from '@/types';
@@ -44,7 +45,7 @@ export async function POST(request: NextRequest) {
       );
 
       for (const t of extraction.translations) {
-        createTranslation(
+        const translation = createTranslation(
           phrase.id,
           t.english,
           t.pronunciation ?? null,
@@ -52,6 +53,15 @@ export async function POST(request: NextRequest) {
           t.usage_note,
           t.example_sentence
         );
+
+        for (const p of t.paraphrases ?? []) {
+          createParaphrase(
+            translation.id,
+            p.english,
+            p.pronunciation ?? null,
+            p.nuance ?? null
+          );
+        }
       }
 
       createReview(phrase.id);

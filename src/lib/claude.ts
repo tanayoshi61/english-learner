@@ -47,6 +47,7 @@ For each phrase, provide:
 - Context explaining when/how it's used in meetings
 - Category (greeting, agreement, disagreement, request, proposal, explanation, transition, filler, conditional, reporting, decision, scheduling, politeness, technical, other)
 - 3-5 English translations with different registers (formal, neutral, casual), IPA pronunciation, usage notes, and example sentences
+- For each translation, 2-3 paraphrases: alternative ways to express the same meaning, with IPA and a brief nuance note explaining how it differs
 
 Return ONLY a valid JSON object (no markdown, no extra text) with this exact structure:
 {
@@ -61,7 +62,14 @@ Return ONLY a valid JSON object (no markdown, no extra text) with this exact str
           "pronunciation": "/IPA pronunciation of the English phrase/",
           "register": "formal" | "neutral" | "casual",
           "usage_note": "when and how to use this translation",
-          "example_sentence": "example sentence using this translation"
+          "example_sentence": "example sentence using this translation",
+          "paraphrases": [
+            {
+              "english": "Alternative way to say the same thing",
+              "pronunciation": "/IPA/",
+              "nuance": "How this differs from the main translation (tone, formality, emphasis)"
+            }
+          ]
         }
       ]
     }

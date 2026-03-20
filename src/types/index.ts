@@ -25,6 +25,15 @@ export interface Translation {
   register: 'formal' | 'neutral' | 'casual';
   usage_note: string | null;
   example_sentence: string | null;
+  paraphrases?: Paraphrase[];
+}
+
+export interface Paraphrase {
+  id: number;
+  translation_id: number;
+  english: string;
+  pronunciation: string | null;
+  nuance: string | null;
 }
 
 export interface Review {
@@ -47,6 +56,7 @@ export interface ExtractionResult {
     register: 'formal' | 'neutral' | 'casual';
     usage_note: string;
     example_sentence: string;
+    paraphrases: { english: string; pronunciation: string; nuance: string }[];
   }[];
 }
 
