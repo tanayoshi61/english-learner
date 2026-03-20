@@ -97,8 +97,24 @@ Return ONLY a valid JSON object (no markdown):
   "pronunciation": 0.0-9.0,
   "overall_score": 0.0-9.0,
   "feedback": "2-3 sentences in Japanese. Be specific and encouraging. Highlight what was done well FIRST, then mention 1-2 areas to improve. If scores are 7+, emphasize the positives.",
-  "improvements": "1-2 concrete, actionable tips in Japanese. Focus on specific words that were misrecognized and how to pronounce them more clearly. Keep it brief and motivating."
-}`,
+  "improvements": "1-2 sentence summary in Japanese of what to focus on next.",
+  "drills": [
+    {
+      "word": "the problematic English word or short phrase",
+      "ipa": "/IPA transcription/",
+      "issue": "Brief explanation in Japanese of what went wrong and why",
+      "tip": "Concrete mouth/tongue position or technique tip in Japanese (e.g., 舌先を上の歯茎につけて...)",
+      "practice_phrase": "A short 3-7 word phrase containing this word for focused practice"
+    }
+  ]
+}
+
+## drills guidelines
+- Include 1-3 drills, one per problematic word/sound identified.
+- If pronunciation was good (score 7.5+), include 1 drill for polish. If poor, include 2-3.
+- Each drill targets ONE specific word or sound. Be precise about the IPA.
+- The practice_phrase should be short and easy to repeat multiple times.
+- If no clear pronunciation issues exist, return an empty drills array.`,
         },
       ],
     });
@@ -127,7 +143,7 @@ Return ONLY a valid JSON object (no markdown):
       result.improvements
     );
 
-    return NextResponse.json(evaluation);
+    return NextResponse.json({ ...evaluation, drills: result.drills ?? [] });
   } catch (error) {
     console.error('Evaluate error:', error);
     return NextResponse.json({ error: 'Failed to evaluate' }, { status: 500 });

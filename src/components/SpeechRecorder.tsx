@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import RadarChart from '@/components/RadarChart';
-import type { Evaluation } from '@/types';
+import DrillCard from '@/components/DrillCard';
+import type { Drill, Evaluation } from '@/types';
 
 interface SpeechRecorderProps {
   targetSentence: string;
@@ -16,6 +17,7 @@ export default function SpeechRecorder({ targetSentence }: SpeechRecorderProps) 
   const [interim, setInterim] = useState('');
   const [evaluating, setEvaluating] = useState(false);
   const [evaluation, setEvaluation] = useState<Evaluation | null>(null);
+  const [drills, setDrills] = useState<Drill[]>([]);
   const [error, setError] = useState('');
   const recognitionRef = useRef<SpeechRecognition | null>(null);
 
@@ -65,6 +67,7 @@ export default function SpeechRecorder({ targetSentence }: SpeechRecorderProps) 
     setTranscript('');
     setInterim('');
     setEvaluation(null);
+    setDrills([]);
     setError('');
     try {
       recognitionRef.current.start();
@@ -95,7 +98,9 @@ export default function SpeechRecorder({ targetSentence }: SpeechRecorderProps) 
         const err = await res.json().catch(() => ({}));
         throw new Error(err.error ?? res.statusText);
       }
-      setEvaluation(await res.json());
+      const data = await res.json();
+      setEvaluation(data);
+      setDrills(data.drills ?? []);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -215,6 +220,16 @@ export default function SpeechRecorder({ targetSentence }: SpeechRecorderProps) 
             <p className="text-xs text-slate-500 mb-1 font-medium">改善ポイント:</p>
             <p className="text-sm text-slate-700">{evaluation.improvements}</p>
           </div>
+
+          {/* Pronunciation drills */}
+          {drills.length > 0 && (
+            <div className="border-t border-slate-100 pt-3 space-y-2">
+              <p className="text-xs text-slate-500 font-medium">発音ドリル — 個別に練習・検証:</p>
+              {drills.map((drill, i) => (
+                <DrillCard key={i} drill={drill} />
+              ))}
+            </div>
+          )}
         </div>
       )}
     </div>

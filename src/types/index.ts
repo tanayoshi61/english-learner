@@ -52,6 +52,14 @@ export interface ExtractionResult {
 
 export type SRSRating = 'again' | 'hard' | 'good' | 'easy' | 'retire';
 
+export interface Drill {
+  word: string;
+  ipa: string;
+  issue: string;
+  tip: string;
+  practice_phrase: string;
+}
+
 export interface Evaluation {
   id: number;
   target_sentence: string;
@@ -63,5 +71,6 @@ export interface Evaluation {
   overall_score: number;
   feedback: string;
   improvements: string;
+  drills?: Drill[];
   created_at: string;
 }
