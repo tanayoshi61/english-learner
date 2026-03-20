@@ -13,6 +13,7 @@ export default function SpeechRecorder({ targetSentence }: SpeechRecorderProps) 
   const [supported, setSupported] = useState(true);
   const [listening, setListening] = useState(false);
   const [transcript, setTranscript] = useState('');
+  const [interim, setInterim] = useState('');
   const [evaluating, setEvaluating] = useState(false);
   const [evaluation, setEvaluation] = useState<Evaluation | null>(null);
   const [error, setError] = useState('');
@@ -26,14 +27,23 @@ export default function SpeechRecorder({ targetSentence }: SpeechRecorderProps) 
     }
     const recognition = new SpeechRecognition();
     recognition.lang = 'en-US';
-    recognition.interimResults = false;
+    recognition.interimResults = true;
     recognition.continuous = true;
     recognition.maxAlternatives = 1;
 
     recognition.onresult = (event: SpeechRecognitionEvent) => {
-      const results = Array.from(event.results);
-      const text = results.map((r) => r[0].transcript).join(' ');
-      setTranscript(text);
+      let finalText = '';
+      let interimText = '';
+      for (let i = 0; i < event.results.length; i++) {
+        const result = event.results[i];
+        if (result.isFinal) {
+          finalText += result[0].transcript + ' ';
+        } else {
+          interimText += result[0].transcript;
+        }
+      }
+      setTranscript(finalText.trim());
+      setInterim(interimText);
     };
 
     recognition.onerror = (event: SpeechRecognitionErrorEvent) => {
@@ -53,6 +63,7 @@ export default function SpeechRecorder({ targetSentence }: SpeechRecorderProps) 
   const startListening = useCallback(() => {
     if (!recognitionRef.current) return;
     setTranscript('');
+    setInterim('');
     setEvaluation(null);
     setError('');
     try {
@@ -70,14 +81,15 @@ export default function SpeechRecorder({ targetSentence }: SpeechRecorderProps) 
   }, []);
 
   async function evaluate() {
-    if (!transcript.trim()) return;
+    const fullTranscript = (transcript + (interim ? ' ' + interim : '')).trim();
+    if (!fullTranscript) return;
     setEvaluating(true);
     setError('');
     try {
       const res = await fetch('/api/evaluate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ targetSentence, userTranscript: transcript }),
+        body: JSON.stringify({ targetSentence, userTranscript: fullTranscript }),
       });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
@@ -124,7 +136,7 @@ export default function SpeechRecorder({ targetSentence }: SpeechRecorderProps) 
             録音停止
           </Button>
         )}
-        {transcript && !listening && (
+        {(transcript || interim) && !listening && (
           <Button
             type="button"
             size="sm"
@@ -137,14 +149,17 @@ export default function SpeechRecorder({ targetSentence }: SpeechRecorderProps) 
       </div>
 
       {/* Transcript */}
-      {transcript && (
+      {(transcript || interim) && (
         <div className="bg-slate-50 rounded-md p-3">
           <p className="text-xs text-slate-500 mb-1">あなたの発話:</p>
-          <p className="text-sm text-slate-800">{transcript}</p>
+          <p className="text-sm text-slate-800">
+            {transcript}
+            {interim && <span className="text-slate-400">{transcript ? ' ' : ''}{interim}</span>}
+          </p>
         </div>
       )}
 
-      {listening && !transcript && (
+      {listening && !transcript && !interim && (
         <p className="text-sm text-slate-500 animate-pulse">聞き取り中...文章を読み上げてください</p>
       )}
 

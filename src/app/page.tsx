@@ -90,25 +90,16 @@ export default function DashboardPage() {
         <p className="text-slate-500 mt-1 text-sm">会議の文字起こしから英語表現を学びましょう</p>
       </div>
 
-      <div className="flex gap-4 items-stretch">
-        {/* Stats */}
-        <div className="flex items-center gap-6 bg-white rounded-lg border border-slate-200 px-5 py-3 shrink-0">
-          <div className="flex items-baseline gap-1.5">
-            <span className="text-2xl font-bold text-slate-900">{loading ? '...' : (dueCount ?? 0)}</span>
-            <span className="text-xs text-slate-400">件の復習</span>
+      {/* Speaking evaluation radar chart */}
+      {evalStats ? (
+        <div className="bg-white rounded-lg border border-slate-200 p-5">
+          <div className="flex items-center justify-between mb-3">
+            <h2 className="text-sm font-medium text-slate-500">Speaking Score（IELTS基準）</h2>
+            <span className="text-xs text-slate-400">{evalStats.count} 回の評価平均</span>
           </div>
-          <div className="w-px h-6 bg-slate-200" />
-          <div className="flex items-baseline gap-1.5">
-            <span className="text-2xl font-bold text-slate-900">{loading ? '...' : (totalCount ?? 0)}</span>
-            <span className="text-xs text-slate-400">フレーズ</span>
-          </div>
-        </div>
-
-        {/* Radar chart */}
-        {evalStats && (
-          <div className="flex-1 bg-white rounded-lg border border-slate-200 px-4 py-3 flex items-center gap-4">
+          <div className="flex items-center justify-center gap-8">
             <RadarChart
-              labels={['FC', 'LR', 'GRA', 'P']}
+              labels={['Fluency', 'Lexical', 'Grammar', 'Pronunciation']}
               values={[
                 evalStats.avgFluencyCoherence,
                 evalStats.avgLexicalResource,
@@ -116,16 +107,32 @@ export default function DashboardPage() {
                 evalStats.avgPronunciation,
               ]}
               maxValue={9}
-              size={160}
+              size={220}
             />
-            <div>
-              <p className="text-xs text-slate-400 mb-1">IELTS Speaking</p>
-              <span className="text-2xl font-bold text-blue-600">{evalStats.avgOverall.toFixed(1)}</span>
+            <div className="text-center">
+              <p className="text-xs text-slate-400 mb-1">Overall Band</p>
+              <span className="text-4xl font-bold text-blue-600">{evalStats.avgOverall.toFixed(1)}</span>
               <span className="text-sm text-slate-400 ml-1">/ 9.0</span>
-              <p className="text-xs text-slate-400 mt-1">{evalStats.count} 回の評価</p>
             </div>
           </div>
-        )}
+        </div>
+      ) : (
+        <div className="bg-white rounded-lg border border-slate-200 p-5 text-center text-slate-400 text-sm">
+          <p>音読評価を行うとスコアがここに表示されます</p>
+        </div>
+      )}
+
+      {/* Stats row */}
+      <div className="flex items-center gap-6 bg-white rounded-lg border border-slate-200 px-5 py-3">
+        <div className="flex items-baseline gap-1.5">
+          <span className="text-2xl font-bold text-slate-900">{loading ? '...' : (dueCount ?? 0)}</span>
+          <span className="text-xs text-slate-400">件の復習</span>
+        </div>
+        <div className="w-px h-6 bg-slate-200" />
+        <div className="flex items-baseline gap-1.5">
+          <span className="text-2xl font-bold text-slate-900">{loading ? '...' : (totalCount ?? 0)}</span>
+          <span className="text-xs text-slate-400">フレーズ</span>
+        </div>
       </div>
 
       <div className="flex gap-3">
