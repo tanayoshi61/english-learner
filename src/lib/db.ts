@@ -1,6 +1,6 @@
 import Database from 'better-sqlite3';
 import path from 'path';
-import { Session, Phrase, Translation, Paraphrase, Review, ExtractionResult, Evaluation } from '@/types';
+import { Session, Phrase, Translation, Paraphrase, Review, ExtractionResult, Evaluation, TrainingResult } from '@/types';
 
 let db: Database.Database | null = null;
 
@@ -61,6 +61,19 @@ function initializeTables(database: Database.Database): void {
       next_review TEXT DEFAULT (date('now')),
       last_reviewed TEXT,
       retired INTEGER DEFAULT 0
+    );
+
+    CREATE TABLE IF NOT EXISTS training_results (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      mode TEXT NOT NULL CHECK(mode IN ('dictation', 'shadowing')),
+      target_sentence TEXT NOT NULL,
+      user_input TEXT NOT NULL,
+      accuracy_score REAL,
+      overall_score REAL NOT NULL,
+      scores_json TEXT NOT NULL,
+      feedback TEXT NOT NULL,
+      improvements TEXT NOT NULL,
+      created_at TEXT DEFAULT (datetime('now'))
     );
 
     CREATE TABLE IF NOT EXISTS evaluations (
@@ -330,4 +343,30 @@ export function updateReview(
       `UPDATE reviews SET ease_factor = ?, interval = ?, repetitions = ?, next_review = ?, last_reviewed = date('now') WHERE phrase_id = ?`
     )
     .run(easeFactor, interval, repetitions, nextReview, phraseId);
+}
+
+export function createTrainingResult(
+  mode: 'dictation' | 'shadowing',
+  targetSentence: string,
+  userInput: string,
+  accuracyScore: number | null,
+  overallScore: number,
+  scoresJson: string,
+  feedback: string,
+  improvements: string
+): TrainingResult {
+  const database = getDb();
+  const stmt = database.prepare(
+    `INSERT INTO training_results (mode, target_sentence, user_input, accuracy_score, overall_score, scores_json, feedback, improvements)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING *`
+  );
+  return stmt.get(mode, targetSentence, userInput, accuracyScore, overallScore, scoresJson, feedback, improvements) as TrainingResult;
+}
+
+export function getTrainingResults(mode?: 'dictation' | 'shadowing', limit = 50): TrainingResult[] {
+  const database = getDb();
+  if (mode) {
+    return database.prepare('SELECT * FROM training_results WHERE mode = ? ORDER BY created_at DESC LIMIT ?').all(mode, limit) as TrainingResult[];
+  }
+  return database.prepare('SELECT * FROM training_results ORDER BY created_at DESC LIMIT ?').all(limit) as TrainingResult[];
 }

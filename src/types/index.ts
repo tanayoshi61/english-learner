@@ -84,3 +84,46 @@ export interface Evaluation {
   drills?: Drill[];
   created_at: string;
 }
+
+// Training (Dictation & Shadowing)
+
+export interface DiffWord {
+  type: 'correct' | 'missing' | 'wrong' | 'extra';
+  word: string;
+  expected?: string; // for 'wrong' type — the correct word
+}
+
+export interface DictationEvaluation {
+  accuracy_score: number;
+  listening_comprehension: number;
+  vocabulary_recognition: number;
+  grammar_accuracy: number;
+  overall_score: number;
+  mishearing_patterns: { heard: string; actual: string; explanation: string }[];
+  feedback: string;
+  improvements: string;
+}
+
+export interface ShadowingEvaluation {
+  reproduction_accuracy: number;
+  fluency: number;
+  pronunciation: number;
+  rhythm_timing: number;
+  overall_score: number;
+  feedback: string;
+  improvements: string;
+  drills: Drill[];
+}
+
+export interface TrainingResult {
+  id: number;
+  mode: 'dictation' | 'shadowing';
+  target_sentence: string;
+  user_input: string;
+  accuracy_score: number | null;
+  overall_score: number;
+  scores_json: string;
+  feedback: string;
+  improvements: string;
+  created_at: string;
+}
