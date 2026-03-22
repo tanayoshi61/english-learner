@@ -12,19 +12,15 @@ interface DictationModeProps {
   onNext?: () => void;
 }
 
-type Phase = 'listen' | 'input' | 'result';
+type Phase = 'input' | 'result';
 
 export default function DictationMode({ sentence, onNext }: DictationModeProps) {
-  const [phase, setPhase] = useState<Phase>('listen');
+  const [phase, setPhase] = useState<Phase>('input');
   const [userText, setUserText] = useState('');
   const [diff, setDiff] = useState<DiffWord[]>([]);
   const [evaluation, setEvaluation] = useState<DictationEvaluation | null>(null);
   const [evaluating, setEvaluating] = useState(false);
   const [error, setError] = useState('');
-
-  function handlePlayEnd() {
-    if (phase === 'listen') setPhase('input');
-  }
 
   async function handleSubmit() {
     if (!userText.trim()) return;
@@ -54,7 +50,7 @@ export default function DictationMode({ sentence, onNext }: DictationModeProps) 
   }
 
   function handleRetry() {
-    setPhase('listen');
+    setPhase('input');
     setUserText('');
     setDiff([]);
     setEvaluation(null);
@@ -66,26 +62,24 @@ export default function DictationMode({ sentence, onNext }: DictationModeProps) 
       {/* TTS Player — text is hidden during dictation */}
       <div className="bg-slate-50 rounded-lg p-4 space-y-2">
         <p className="text-xs text-slate-500">音声を聞いて、聞き取った内容を入力してください</p>
-        <TTSPlayer text={sentence} onPlayEnd={handlePlayEnd} />
+        <TTSPlayer text={sentence} />
       </div>
 
-      {/* Text input area */}
-      {(phase === 'input' || phase === 'result') && (
-        <div className="space-y-2">
-          <textarea
-            value={userText}
-            onChange={(e) => setUserText(e.target.value)}
-            disabled={phase === 'result'}
-            placeholder="聞き取った英文を入力..."
-            className="w-full min-h-[100px] p-3 rounded-lg border border-slate-200 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-slate-50 disabled:text-slate-600"
-          />
-          {phase === 'input' && (
-            <Button onClick={handleSubmit} disabled={!userText.trim() || evaluating}>
-              {evaluating ? '評価中...' : '提出する'}
-            </Button>
-          )}
-        </div>
-      )}
+      {/* Text input area — always visible */}
+      <div className="space-y-2">
+        <textarea
+          value={userText}
+          onChange={(e) => setUserText(e.target.value)}
+          disabled={phase === 'result'}
+          placeholder="聞き取った英文を入力..."
+          className="w-full min-h-[100px] p-3 rounded-lg border border-slate-200 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-slate-50 disabled:text-slate-600"
+        />
+        {phase === 'input' && (
+          <Button onClick={handleSubmit} disabled={!userText.trim() || evaluating}>
+            {evaluating ? '評価中...' : '提出する'}
+          </Button>
+        )}
+      </div>
 
       {/* Result phase */}
       {phase === 'result' && (
