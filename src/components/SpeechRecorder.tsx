@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import RadarChart from '@/components/RadarChart';
 import DrillCard from '@/components/DrillCard';
@@ -11,88 +11,100 @@ interface SpeechRecorderProps {
 }
 
 export default function SpeechRecorder({ targetSentence }: SpeechRecorderProps) {
-  const [supported, setSupported] = useState(true);
-  const [listening, setListening] = useState(false);
+  const [recording, setRecording] = useState(false);
+  const [transcribing, setTranscribing] = useState(false);
   const [transcript, setTranscript] = useState('');
-  const [interim, setInterim] = useState('');
   const [evaluating, setEvaluating] = useState(false);
   const [evaluation, setEvaluation] = useState<Evaluation | null>(null);
   const [drills, setDrills] = useState<Drill[]>([]);
   const [error, setError] = useState('');
-  const recognitionRef = useRef<SpeechRecognition | null>(null);
+  const [recordingTime, setRecordingTime] = useState(0);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const chunksRef = useRef<Blob[]>([]);
+  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  useEffect(() => {
-    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SpeechRecognition) {
-      setSupported(false);
-      return;
-    }
-    const recognition = new SpeechRecognition();
-    recognition.lang = 'en-US';
-    recognition.interimResults = true;
-    recognition.continuous = true;
-    recognition.maxAlternatives = 1;
-
-    recognition.onresult = (event: SpeechRecognitionEvent) => {
-      let finalText = '';
-      let interimText = '';
-      for (let i = 0; i < event.results.length; i++) {
-        const result = event.results[i];
-        if (result.isFinal) {
-          finalText += result[0].transcript + ' ';
-        } else {
-          interimText += result[0].transcript;
-        }
-      }
-      setTranscript(finalText.trim());
-      setInterim(interimText);
-    };
-
-    recognition.onerror = (event: SpeechRecognitionErrorEvent) => {
-      if (event.error !== 'aborted') {
-        setError(`音声認識エラー: ${event.error}`);
-      }
-      setListening(false);
-    };
-
-    recognition.onend = () => {
-      setListening(false);
-    };
-
-    recognitionRef.current = recognition;
-  }, []);
-
-  const startListening = useCallback(() => {
-    if (!recognitionRef.current) return;
+  const startRecording = useCallback(async () => {
     setTranscript('');
-    setInterim('');
     setEvaluation(null);
     setDrills([]);
     setError('');
+    setRecordingTime(0);
+
     try {
-      recognitionRef.current.start();
-      setListening(true);
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const mediaRecorder = new MediaRecorder(stream, { mimeType: 'audio/webm' });
+      chunksRef.current = [];
+
+      mediaRecorder.ondataavailable = (event) => {
+        if (event.data.size > 0) {
+          chunksRef.current.push(event.data);
+        }
+      };
+
+      mediaRecorder.onstop = async () => {
+        stream.getTracks().forEach((track) => track.stop());
+        if (timerRef.current) {
+          clearInterval(timerRef.current);
+          timerRef.current = null;
+        }
+
+        const audioBlob = new Blob(chunksRef.current, { type: 'audio/webm' });
+        await transcribeAudio(audioBlob);
+      };
+
+      mediaRecorderRef.current = mediaRecorder;
+      mediaRecorder.start();
+      setRecording(true);
+
+      timerRef.current = setInterval(() => {
+        setRecordingTime((prev) => prev + 1);
+      }, 1000);
     } catch {
-      // already started
+      setError('マイクへのアクセスが拒否されました');
     }
   }, []);
 
-  const stopListening = useCallback(() => {
-    if (!recognitionRef.current) return;
-    recognitionRef.current.stop();
-    setListening(false);
+  const stopRecording = useCallback(() => {
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+      mediaRecorderRef.current.stop();
+    }
+    setRecording(false);
   }, []);
 
+  async function transcribeAudio(audioBlob: Blob) {
+    setTranscribing(true);
+    try {
+      const formData = new FormData();
+      formData.append('audio', audioBlob, 'recording.webm');
+
+      const res = await fetch('/api/transcribe', {
+        method: 'POST',
+        body: formData,
+      });
+
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error ?? res.statusText);
+      }
+
+      const data = await res.json();
+      setTranscript(data.transcript);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setTranscribing(false);
+    }
+  }
+
   async function evaluate() {
-    const fullTranscript = (transcript + (interim ? ' ' + interim : '')).trim();
-    if (!fullTranscript) return;
+    if (!transcript) return;
     setEvaluating(true);
     setError('');
     try {
       const res = await fetch('/api/evaluate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ targetSentence, userTranscript: fullTranscript }),
+        body: JSON.stringify({ targetSentence, userTranscript: transcript }),
       });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
@@ -108,25 +120,23 @@ export default function SpeechRecorder({ targetSentence }: SpeechRecorderProps) 
     }
   }
 
-  if (!supported) {
-    return (
-      <p className="text-xs text-slate-400">
-        このブラウザは音声認識に対応していません（Chrome推奨）
-      </p>
-    );
-  }
+  const formatTime = (seconds: number) => {
+    const m = Math.floor(seconds / 60);
+    const s = seconds % 60;
+    return `${m}:${s.toString().padStart(2, '0')}`;
+  };
 
   return (
     <div className="space-y-3">
       {/* Controls */}
       <div className="flex items-center gap-2">
-        {!listening ? (
+        {!recording ? (
           <Button
             type="button"
             variant="outline"
             size="sm"
-            onClick={startListening}
-            disabled={evaluating}
+            onClick={startRecording}
+            disabled={evaluating || transcribing}
           >
             録音開始
           </Button>
@@ -135,13 +145,13 @@ export default function SpeechRecorder({ targetSentence }: SpeechRecorderProps) 
             type="button"
             size="sm"
             className="bg-red-500 hover:bg-red-600 text-white"
-            onClick={stopListening}
+            onClick={stopRecording}
           >
             <span className="inline-block w-2 h-2 bg-white rounded-full animate-pulse mr-1.5" />
             録音停止
           </Button>
         )}
-        {(transcript || interim) && !listening && (
+        {transcript && !recording && !transcribing && (
           <Button
             type="button"
             size="sm"
@@ -153,19 +163,25 @@ export default function SpeechRecorder({ targetSentence }: SpeechRecorderProps) 
         )}
       </div>
 
-      {/* Transcript */}
-      {(transcript || interim) && (
-        <div className="bg-slate-50 rounded-md p-3">
-          <p className="text-xs text-slate-500 mb-1">あなたの発話:</p>
-          <p className="text-sm text-slate-800">
-            {transcript}
-            {interim && <span className="text-slate-400">{transcript ? ' ' : ''}{interim}</span>}
-          </p>
+      {/* Recording indicator */}
+      {recording && (
+        <div className="flex items-center gap-2">
+          <span className="inline-block w-2 h-2 bg-red-500 rounded-full animate-pulse" />
+          <span className="text-sm text-slate-600">録音中... {formatTime(recordingTime)}</span>
         </div>
       )}
 
-      {listening && !transcript && !interim && (
-        <p className="text-sm text-slate-500 animate-pulse">聞き取り中...文章を読み上げてください</p>
+      {/* Transcribing indicator */}
+      {transcribing && (
+        <p className="text-sm text-slate-500 animate-pulse">文字起こし中...</p>
+      )}
+
+      {/* Transcript */}
+      {transcript && !transcribing && (
+        <div className="bg-slate-50 rounded-md p-3">
+          <p className="text-xs text-slate-500 mb-1">あなたの発話:</p>
+          <p className="text-sm text-slate-800">{transcript}</p>
+        </div>
       )}
 
       {error && (

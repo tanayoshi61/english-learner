@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { extractPhrases } from '@/lib/claude';
-import { createSession } from '@/lib/db';
+import { createSession, createExpressions } from '@/lib/db';
 
 export async function POST(request: NextRequest) {
   try {
@@ -11,7 +11,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'text is required' }, { status: 400 });
     }
 
-    const results = await extractPhrases(text);
+    const { phrases, expressions } = await extractPhrases(text);
 
     let sessionId: number | undefined;
     if (title && title.trim()) {
@@ -19,7 +19,12 @@ export async function POST(request: NextRequest) {
       sessionId = session.id;
     }
 
-    return NextResponse.json({ results, sessionId });
+    // Store extracted expressions in the expression bank
+    if (expressions.length > 0) {
+      createExpressions(sessionId ?? null, expressions);
+    }
+
+    return NextResponse.json({ results: phrases, expressions, sessionId });
   } catch (error) {
     console.error('Extract error:', error);
     return NextResponse.json({ error: 'Failed to extract phrases' }, { status: 500 });

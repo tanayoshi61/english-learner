@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import type { Drill } from '@/types';
 
@@ -9,84 +9,82 @@ interface DrillCardProps {
 }
 
 export default function DrillCard({ drill }: DrillCardProps) {
-  const [listening, setListening] = useState(false);
+  const [recording, setRecording] = useState(false);
+  const [transcribing, setTranscribing] = useState(false);
   const [transcript, setTranscript] = useState('');
-  const [interim, setInterim] = useState('');
   const [result, setResult] = useState<'good' | 'retry' | null>(null);
-  const recognitionRef = useRef<SpeechRecognition | null>(null);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const chunksRef = useRef<Blob[]>([]);
 
-  useEffect(() => {
-    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SR) return;
-    const recognition = new SR();
-    recognition.lang = 'en-US';
-    recognition.interimResults = true;
-    recognition.continuous = false;
-    recognition.maxAlternatives = 1;
-
-    recognition.onresult = (event: SpeechRecognitionEvent) => {
-      let finalText = '';
-      let interimText = '';
-      for (let i = 0; i < event.results.length; i++) {
-        const r = event.results[i];
-        if (r.isFinal) {
-          finalText += r[0].transcript + ' ';
-        } else {
-          interimText += r[0].transcript;
-        }
-      }
-      setTranscript(finalText.trim());
-      setInterim(interimText);
-    };
-
-    recognition.onend = () => {
-      setListening(false);
-    };
-
-    recognition.onerror = () => {
-      setListening(false);
-    };
-
-    recognitionRef.current = recognition;
-  }, []);
-
-  const start = useCallback(() => {
-    if (!recognitionRef.current) return;
+  const start = useCallback(async () => {
     setTranscript('');
-    setInterim('');
     setResult(null);
+
     try {
-      recognitionRef.current.start();
-      setListening(true);
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const mediaRecorder = new MediaRecorder(stream, { mimeType: 'audio/webm' });
+      chunksRef.current = [];
+
+      mediaRecorder.ondataavailable = (event) => {
+        if (event.data.size > 0) {
+          chunksRef.current.push(event.data);
+        }
+      };
+
+      mediaRecorder.onstop = async () => {
+        stream.getTracks().forEach((track) => track.stop());
+        const audioBlob = new Blob(chunksRef.current, { type: 'audio/webm' });
+        await transcribeAndCheck(audioBlob);
+      };
+
+      mediaRecorderRef.current = mediaRecorder;
+      mediaRecorder.start();
+      setRecording(true);
     } catch {
-      // already started
+      // microphone access denied
     }
   }, []);
 
   const stop = useCallback(() => {
-    if (!recognitionRef.current) return;
-    recognitionRef.current.stop();
-    setListening(false);
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+      mediaRecorderRef.current.stop();
+    }
+    setRecording(false);
   }, []);
 
-  function checkResult() {
-    const spoken = (transcript + ' ' + interim).trim().toLowerCase();
-    const target = drill.word.toLowerCase();
-    // Check if the target word appears in the spoken text
-    if (spoken.includes(target) || spoken.replace(/[^a-z\s]/g, '').includes(target.replace(/[^a-z\s]/g, ''))) {
-      setResult('good');
-    } else {
+  async function transcribeAndCheck(audioBlob: Blob) {
+    setTranscribing(true);
+    try {
+      const formData = new FormData();
+      formData.append('audio', audioBlob, 'recording.webm');
+
+      const res = await fetch('/api/transcribe', {
+        method: 'POST',
+        body: formData,
+      });
+
+      if (!res.ok) {
+        setTranscribing(false);
+        return;
+      }
+
+      const data = await res.json();
+      const spoken = (data.transcript ?? '').trim();
+      setTranscript(spoken);
+
+      const spokenLower = spoken.toLowerCase().replace(/[^a-z\s]/g, '');
+      const targetLower = drill.word.toLowerCase().replace(/[^a-z\s]/g, '');
+      if (spokenLower.includes(targetLower)) {
+        setResult('good');
+      } else {
+        setResult('retry');
+      }
+    } catch {
       setResult('retry');
+    } finally {
+      setTranscribing(false);
     }
   }
-
-  // Auto-check when listening stops and we have text
-  useEffect(() => {
-    if (!listening && (transcript || interim) && result === null) {
-      checkResult();
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [listening]);
 
   return (
     <div className="bg-slate-50 rounded-lg p-3 space-y-2">
@@ -109,9 +107,16 @@ export default function DrillCard({ drill }: DrillCardProps) {
 
       {/* Record & verify */}
       <div className="flex items-center gap-2">
-        {!listening ? (
-          <Button type="button" variant="outline" size="sm" onClick={start} className="text-xs h-7">
-            発音する
+        {!recording ? (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={start}
+            disabled={transcribing}
+            className="text-xs h-7"
+          >
+            {transcribing ? '認識中...' : '発音する'}
           </Button>
         ) : (
           <Button
@@ -134,10 +139,9 @@ export default function DrillCard({ drill }: DrillCardProps) {
       </div>
 
       {/* Transcript */}
-      {(transcript || interim) && (
+      {transcript && !transcribing && (
         <p className="text-xs text-slate-600">
           認識結果: {transcript}
-          {interim && <span className="text-slate-400">{transcript ? ' ' : ''}{interim}</span>}
         </p>
       )}
     </div>

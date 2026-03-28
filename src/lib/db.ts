@@ -1,6 +1,6 @@
 import Database from 'better-sqlite3';
 import path from 'path';
-import { Session, Phrase, Translation, Paraphrase, Review, ExtractionResult, Evaluation, TrainingResult } from '@/types';
+import { Session, Phrase, Translation, Paraphrase, Review, ExtractionResult, Evaluation, TrainingResult, Expression } from '@/types';
 
 let db: Database.Database | null = null;
 
@@ -61,6 +61,17 @@ function initializeTables(database: Database.Database): void {
       next_review TEXT DEFAULT (date('now')),
       last_reviewed TEXT,
       retired INTEGER DEFAULT 0
+    );
+
+    CREATE TABLE IF NOT EXISTS expression_bank (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      session_id INTEGER REFERENCES sessions(id),
+      english TEXT NOT NULL,
+      category TEXT NOT NULL,
+      context_note TEXT NOT NULL,
+      example_usage TEXT NOT NULL,
+      frequency INTEGER DEFAULT 1,
+      created_at TEXT DEFAULT (datetime('now'))
     );
 
     CREATE TABLE IF NOT EXISTS training_results (
@@ -369,4 +380,39 @@ export function getTrainingResults(mode?: 'dictation' | 'shadowing', limit = 50)
     return database.prepare('SELECT * FROM training_results WHERE mode = ? ORDER BY created_at DESC LIMIT ?').all(mode, limit) as TrainingResult[];
   }
   return database.prepare('SELECT * FROM training_results ORDER BY created_at DESC LIMIT ?').all(limit) as TrainingResult[];
+}
+
+export function createExpressions(
+  sessionId: number | null,
+  expressions: { english: string; category: string; context_note: string; example_usage: string }[]
+): void {
+  const database = getDb();
+  const insertStmt = database.prepare(
+    'INSERT INTO expression_bank (session_id, english, category, context_note, example_usage) VALUES (?, ?, ?, ?, ?)'
+  );
+  const incrStmt = database.prepare(
+    'UPDATE expression_bank SET frequency = frequency + 1 WHERE english = ? COLLATE NOCASE'
+  );
+  const existsStmt = database.prepare(
+    'SELECT id FROM expression_bank WHERE english = ? COLLATE NOCASE LIMIT 1'
+  );
+
+  const transaction = database.transaction((items: typeof expressions) => {
+    for (const expr of items) {
+      const existing = existsStmt.get(expr.english) as { id: number } | undefined;
+      if (existing) {
+        incrStmt.run(expr.english);
+      } else {
+        insertStmt.run(sessionId, expr.english, expr.category, expr.context_note, expr.example_usage);
+      }
+    }
+  });
+  transaction(expressions);
+}
+
+export function getExpressions(limit = 200): Expression[] {
+  const database = getDb();
+  return database.prepare(
+    'SELECT * FROM expression_bank ORDER BY frequency DESC, created_at DESC LIMIT ?'
+  ).all(limit) as Expression[];
 }

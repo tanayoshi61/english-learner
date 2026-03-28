@@ -4,12 +4,20 @@ import { getExistingJapanesePhrases, incrementFrequency } from '@/lib/db';
 
 const client = new Anthropic();
 
+export interface ExtractedExpression {
+  english: string;
+  category: 'collocation' | 'idiom' | 'discourse_marker' | 'hedge' | 'phrasal_verb' | 'domain_term';
+  context_note: string;
+  example_usage: string;
+}
+
 interface ExtractionResponse {
   new_phrases: ExtractionResult[];
   found_existing: string[];
+  expressions: ExtractedExpression[];
 }
 
-export async function extractPhrases(text: string): Promise<ExtractionResult[]> {
+export async function extractPhrases(text: string): Promise<{ phrases: ExtractionResult[]; expressions: ExtractedExpression[] }> {
   const existingPhrases = getExistingJapanesePhrases();
   const response = await client.messages.create({
     model: 'claude-sonnet-4-20250514',
@@ -49,6 +57,18 @@ For each phrase, provide:
 - 3-5 English translations with different registers (formal, neutral, casual), IPA pronunciation, usage notes, and example sentences
 - For each translation, 2-3 paraphrases: alternative ways to express the same meaning, with IPA and a brief nuance note explaining how it differs
 
+## Expression & Vocabulary extraction
+
+In addition to phrases, extract English EXPRESSIONS and VOCABULARY PATTERNS that appear in or are relevant to the meeting context. These are the natural English collocations, idioms, discourse markers, hedging expressions, phrasal verbs, and domain terms that a native speaker would use when discussing the same topics. Extract 10-20 expressions per import.
+
+Categories:
+- **collocation**: natural word pairings (e.g., "address concerns", "align on priorities", "drive adoption")
+- **idiom**: figurative expressions (e.g., "circle back", "at the end of the day", "move the needle")
+- **discourse_marker**: connectors and transitions (e.g., "having said that", "on a related note", "to that end")
+- **hedge**: softening/qualifying language (e.g., "it seems to me that", "I would argue", "arguably")
+- **phrasal_verb**: multi-word verbs (e.g., "follow up on", "push back on", "sign off on")
+- **domain_term**: subject-specific vocabulary (e.g., "stakeholder alignment", "sprint velocity", "burn rate")
+
 Return ONLY a valid JSON object (no markdown, no extra text) with this exact structure:
 {
   "new_phrases": [
@@ -72,6 +92,14 @@ Return ONLY a valid JSON object (no markdown, no extra text) with this exact str
           ]
         }
       ]
+    }
+  ],
+  "expressions": [
+    {
+      "english": "the English expression or collocation",
+      "category": "collocation" | "idiom" | "discourse_marker" | "hedge" | "phrasal_verb" | "domain_term",
+      "context_note": "Brief Japanese explanation of when/how to use this expression in meetings",
+      "example_usage": "A natural example sentence using this expression in context"
     }
   ],
   "found_existing": ["既存フレーズA", "既存フレーズB"]
@@ -103,7 +131,7 @@ ${text}`,
 
   // Support both old array format and new object format
   if (Array.isArray(parsed)) {
-    return parsed as ExtractionResult[];
+    return { phrases: parsed as ExtractionResult[], expressions: [] };
   }
 
   const result = parsed as ExtractionResponse;
@@ -113,5 +141,8 @@ ${text}`,
     incrementFrequency(result.found_existing);
   }
 
-  return result.new_phrases ?? [];
+  return {
+    phrases: result.new_phrases ?? [],
+    expressions: result.expressions ?? [],
+  };
 }

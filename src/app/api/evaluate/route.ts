@@ -44,16 +44,8 @@ Compare the user's spoken transcript (captured by browser SpeechRecognition API)
 ## User's transcript (from speech recognition):
 "${userTranscript}"
 
-## CRITICAL: Understanding speech recognition limitations
-The Web SpeechRecognition API has significant limitations you MUST account for:
-- It frequently drops function words (articles, prepositions, conjunctions) even when spoken correctly
-- It may mishear similar-sounding words (e.g., "their" → "there", "affect" → "effect")
-- Proper nouns, technical terms, and uncommon words are often misrecognized
-- It may merge or split words differently than intended
-- Punctuation and capitalization are unreliable
-- Short pauses can cause sentence fragmentation
-
-**You must give the speaker the benefit of the doubt for minor discrepancies.** Only penalize when there is a CLEAR PATTERN of errors that cannot be explained by speech recognition artifacts.
+## Speech recognition context
+The transcript was produced by a high-accuracy speech-to-text model (Gemini, ~3% WER). The transcript is highly reliable, so you can trust it as a close representation of what the speaker actually said. Minor discrepancies (e.g., homophones like "their"/"there") may still occur but are rare.
 
 ## Evaluation criteria (IELTS-inspired, adapted for read-aloud task)
 Score each on 0-9 scale (0.5 increments). Since this is a read-aloud task, the baseline should be GENEROUS:

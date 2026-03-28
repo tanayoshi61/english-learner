@@ -85,6 +85,19 @@ export interface Evaluation {
   created_at: string;
 }
 
+// Expression Bank — vocabulary & collocations learned from imported texts
+
+export interface Expression {
+  id: number;
+  session_id: number | null;
+  english: string;
+  category: 'collocation' | 'idiom' | 'discourse_marker' | 'hedge' | 'phrasal_verb' | 'domain_term';
+  context_note: string;
+  example_usage: string;
+  frequency: number;
+  created_at: string;
+}
+
 // Training (Dictation & Shadowing)
 
 export interface DiffWord {

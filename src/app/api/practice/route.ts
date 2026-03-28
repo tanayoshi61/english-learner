@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import Anthropic from '@anthropic-ai/sdk';
-import { getPhrases } from '@/lib/db';
+import { getPhrases, getExpressions } from '@/lib/db';
 
 const client = new Anthropic();
 
@@ -15,6 +15,15 @@ export async function POST() {
       const translations = (p.translations ?? []).map((t) => t.english).join(' / ');
       return `- ${p.japanese} → ${translations}`;
     });
+
+    // Fetch expression bank for vocabulary enrichment
+    const expressions = getExpressions(100);
+    const expressionSection = expressions.length > 0
+      ? `\n## Expression & vocabulary palette
+Use the following expressions, collocations, and vocabulary naturally in the generated sentences to increase variety and naturalness. You do NOT need to use all of them — pick the ones that fit each domain naturally. Prefer expressions with higher frequency (used more often in imports).
+
+${expressions.map((e) => `- [${e.category}] "${e.english}" (freq: ${e.frequency}) — ${e.context_note}`).join('\n')}`
+      : '';
 
     const response = await client.messages.create({
       model: 'claude-haiku-4-5-20251001',
@@ -43,6 +52,8 @@ Pick 3 DIFFERENT domains from the following list. Vary them each time:
 - Each sentence should have genuine intellectual depth: real terminology, nuanced content, and the kind of language an expert would use.
 - Distribute the provided phrases across the 3 passages. Each phrase's English equivalent should appear naturally — never shoehorn them in.
 - The sentences should be complex but speakable: use subordinate clauses, parenthetical asides, or list structures that flow naturally when read aloud.
+- IMPORTANT: The "sentence" and "tips" fields MUST be written entirely in English. Do NOT include any Japanese characters in these fields. Only the "translation" and "phrases_used" fields should contain Japanese.
+${expressionSection}
 
 ## Output format
 Return ONLY a valid JSON object (no markdown, no extra text):
