@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
-import Anthropic from '@anthropic-ai/sdk';
+import { GoogleGenAI } from '@google/genai';
 import { createEvaluation, getEvaluations, getEvaluationStats } from '@/lib/db';
 
-const client = new Anthropic();
+const ai = new GoogleGenAI({ apiKey: process.env.GOOGLE_AI_API_KEY! });
 
 export async function GET() {
   try {
@@ -27,13 +27,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'targetSentence and userTranscript are required' }, { status: 400 });
     }
 
-    const response = await client.messages.create({
-      model: 'claude-sonnet-4-20250514',
-      max_tokens: 2048,
-      messages: [
-        {
-          role: 'user',
-          content: `You are an encouraging English speaking coach evaluating a Japanese speaker's READ-ALOUD performance. This is NOT free speech — the speaker is reading a given sentence aloud.
+    const prompt = `You are an encouraging English speaking coach evaluating a Japanese speaker's READ-ALOUD performance. This is NOT free speech — the speaker is reading a given sentence aloud.
 
 ## Task
 Compare the user's spoken transcript (captured by browser SpeechRecognition API) against the target sentence.
@@ -106,20 +100,19 @@ Return ONLY a valid JSON object (no markdown):
 - If pronunciation was good (score 7.5+), include 1 drill for polish. If poor, include 2-3.
 - Each drill targets ONE specific word or sound. Be precise about the IPA.
 - The practice_phrase should be short and easy to repeat multiple times.
-- If no clear pronunciation issues exist, return an empty drills array.`,
-        },
-      ],
+- If no clear pronunciation issues exist, return an empty drills array.`;
+
+    const response = await ai.models.generateContent({
+      model: 'gemini-2.5-flash',
+      contents: prompt,
+      config: {
+        responseMimeType: 'application/json',
+        maxOutputTokens: 65536,
+      },
     });
 
-    const content = response.content[0];
-    if (content.type !== 'text') {
-      throw new Error('Unexpected response type');
-    }
-
-    let jsonText = content.text.trim();
-    if (jsonText.startsWith('```')) {
-      jsonText = jsonText.replace(/^```(?:json)?\s*\n?/, '').replace(/\n?```\s*$/, '');
-    }
+    const jsonText = response.text?.trim();
+    if (!jsonText) throw new Error('Empty response from Gemini');
 
     const result = JSON.parse(jsonText);
 

@@ -1,9 +1,11 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import SpeechRecorder from '@/components/SpeechRecorder';
+
+const STORAGE_KEY = 'training-practice-data';
 
 interface Passage {
   domain: string;
@@ -23,6 +25,13 @@ export default function PracticePage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) setData(JSON.parse(saved));
+    } catch { /* ignore */ }
+  }, []);
+
   async function generate() {
     setLoading(true);
     setError('');
@@ -33,7 +42,9 @@ export default function PracticePage() {
         const err = await res.json().catch(() => ({}));
         throw new Error(err.error ?? res.statusText);
       }
-      setData(await res.json());
+      const newData = await res.json();
+      setData(newData);
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(newData));
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {

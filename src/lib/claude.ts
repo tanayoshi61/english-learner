@@ -1,8 +1,8 @@
-import Anthropic from '@anthropic-ai/sdk';
+import { GoogleGenAI } from '@google/genai';
 import { ExtractionResult } from '@/types';
 import { getExistingJapanesePhrases, incrementFrequency } from '@/lib/db';
 
-const client = new Anthropic();
+const ai = new GoogleGenAI({ apiKey: process.env.GOOGLE_AI_API_KEY! });
 
 export interface ExtractedExpression {
   english: string;
@@ -19,13 +19,7 @@ interface ExtractionResponse {
 
 export async function extractPhrases(text: string): Promise<{ phrases: ExtractionResult[]; expressions: ExtractedExpression[] }> {
   const existingPhrases = getExistingJapanesePhrases();
-  const response = await client.messages.create({
-    model: 'claude-sonnet-4-20250514',
-    max_tokens: 16384,
-    messages: [
-      {
-        role: 'user',
-        content: `You are an expert in Japanese business language and meeting communication. Your task is to extract as many useful phrases as possible from the following Japanese meeting text.
+  const prompt = `You are an expert in Japanese business language and meeting communication. Your task is to extract as many useful phrases as possible from the following Japanese meeting text.
 
 ## Extraction guidelines — be EXHAUSTIVE
 
@@ -112,21 +106,22 @@ Return ONLY a valid JSON object (no markdown, no extra text) with this exact str
 ${existingPhrases.map((p) => `- ${p}`).join('\n')}` : ''}
 
 Meeting text:
-${text}`,
-      },
-    ],
+${text}`;
+
+  const response = await ai.models.generateContent({
+    model: 'gemini-2.5-flash',
+    contents: prompt,
+    config: {
+      responseMimeType: 'application/json',
+      maxOutputTokens: 65536,
+    },
   });
 
-  const content = response.content[0];
-  if (content.type !== 'text') {
-    throw new Error('Unexpected response type from Claude');
+  const jsonText = response.text?.trim();
+  if (!jsonText) {
+    throw new Error('Empty response from Gemini');
   }
 
-  let jsonText = content.text.trim();
-  // Strip markdown code block if Claude wraps the response
-  if (jsonText.startsWith('```')) {
-    jsonText = jsonText.replace(/^```(?:json)?\s*\n?/, '').replace(/\n?```\s*$/, '');
-  }
   const parsed = JSON.parse(jsonText);
 
   // Support both old array format and new object format

@@ -7,6 +7,8 @@ import { Button } from '@/components/ui/button';
 import RadarChart from '@/components/RadarChart';
 import SpeechRecorder from '@/components/SpeechRecorder';
 
+const STORAGE_KEY = 'training-practice-data';
+
 interface Passage {
   domain: string;
   sentence: string;
@@ -36,6 +38,14 @@ export default function DashboardPage() {
   const [loading, setLoading] = useState(true);
   const [practice, setPractice] = useState<PracticeData | null>(null);
   const [generating, setGenerating] = useState(false);
+
+  // Restore practice data from localStorage
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) setPractice(JSON.parse(saved));
+    } catch { /* ignore */ }
+  }, []);
 
   useEffect(() => {
     async function fetchStats() {
@@ -74,7 +84,9 @@ export default function DashboardPage() {
     try {
       const res = await fetch('/api/practice', { method: 'POST' });
       if (res.ok) {
-        setPractice(await res.json());
+        const newData = await res.json();
+        setPractice(newData);
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(newData));
       }
     } catch {
       // ignore
