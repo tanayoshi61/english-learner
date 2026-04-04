@@ -37,13 +37,15 @@ export default function FlashCard({ phrase, onRate }: FlashCardProps) {
 
   return (
     <div className="space-y-4">
-      <div
-        className="relative cursor-pointer"
+      <button
+        type="button"
+        className="relative cursor-pointer w-full text-left"
         style={{ perspective: '1000px' }}
         onClick={handleFlip}
+        aria-label={flipped ? '表面に戻す' : 'カードをめくって答えを確認'}
       >
         <div
-          className="relative w-full transition-transform duration-500"
+          className="relative w-full motion-safe:transition-transform motion-safe:duration-500 motion-reduce:transition-none"
           style={{
             transformStyle: 'preserve-3d',
             transform: flipped ? 'rotateY(180deg)' : 'rotateY(0deg)',
@@ -108,7 +110,7 @@ export default function FlashCard({ phrase, onRate }: FlashCardProps) {
             </div>
           </div>
         </div>
-      </div>
+      </button>
 
       {flipped && (
         <div className="space-y-2">

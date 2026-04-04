@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import Link from "next/link";
+import Navigation from "@/components/Navigation";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -34,32 +35,7 @@ export default function RootLayout({
             <Link href="/" className="font-semibold text-slate-800 text-sm">
               MTG English Learner
             </Link>
-            <nav className="flex items-center gap-1">
-              <Link
-                href="/"
-                className="px-3 py-1.5 rounded-md text-sm text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors"
-              >
-                Dashboard
-              </Link>
-              <Link
-                href="/import"
-                className="px-3 py-1.5 rounded-md text-sm text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors"
-              >
-                Import
-              </Link>
-              <Link
-                href="/cards"
-                className="px-3 py-1.5 rounded-md text-sm text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors"
-              >
-                Cards
-              </Link>
-              <Link
-                href="/browse"
-                className="px-3 py-1.5 rounded-md text-sm text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors"
-              >
-                Browse
-              </Link>
-            </nav>
+            <Navigation />
           </div>
         </header>
         <main className="flex-1 max-w-4xl mx-auto w-full p-4">

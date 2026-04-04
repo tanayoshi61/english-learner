@@ -2,17 +2,17 @@ import Database from 'better-sqlite3';
 import path from 'path';
 import { Session, Phrase, Translation, Paraphrase, Review, ExtractionResult, Evaluation, TrainingResult, Expression } from '@/types';
 
-let db: Database.Database | null = null;
+const globalForDb = globalThis as unknown as { __db?: Database.Database };
 
 export function getDb(): Database.Database {
-  if (!db) {
+  if (!globalForDb.__db) {
     const dbPath = path.join(process.cwd(), 'data', 'phrases.db');
-    db = new Database(dbPath);
-    db.pragma('journal_mode = WAL');
-    db.pragma('foreign_keys = ON');
-    initializeTables(db);
+    globalForDb.__db = new Database(dbPath);
+    globalForDb.__db.pragma('journal_mode = WAL');
+    globalForDb.__db.pragma('foreign_keys = ON');
+    initializeTables(globalForDb.__db);
   }
-  return db;
+  return globalForDb.__db;
 }
 
 function initializeTables(database: Database.Database): void {
@@ -125,6 +125,15 @@ function initializeTables(database: Database.Database): void {
   if (hasFrequency.cnt === 0) {
     database.exec("ALTER TABLE phrases ADD COLUMN frequency INTEGER DEFAULT 1");
   }
+
+  // Indexes for performance
+  database.exec(`
+    CREATE INDEX IF NOT EXISTS idx_reviews_next_review ON reviews(next_review) WHERE retired = 0;
+    CREATE INDEX IF NOT EXISTS idx_translations_phrase_id ON translations(phrase_id);
+    CREATE INDEX IF NOT EXISTS idx_paraphrases_translation_id ON paraphrases(translation_id);
+    CREATE INDEX IF NOT EXISTS idx_phrases_session_id ON phrases(session_id);
+    CREATE INDEX IF NOT EXISTS idx_expression_bank_english ON expression_bank(english COLLATE NOCASE);
+  `);
 }
 
 export function createSession(title: string | null, sourceText: string): Session {
@@ -184,6 +193,46 @@ export function createReview(phraseId: number): Review {
   return stmt.get(phraseId) as Review;
 }
 
+function attachTranslationsAndParaphrases(database: Database.Database, phrases: Phrase[]): Phrase[] {
+  if (phrases.length === 0) return [];
+
+  const phraseIds = phrases.map((p) => p.id);
+  const placeholders = phraseIds.map(() => '?').join(',');
+
+  const translations = database.prepare(
+    `SELECT * FROM translations WHERE phrase_id IN (${placeholders})`
+  ).all(...phraseIds) as Translation[];
+
+  const translationIds = translations.map((t) => t.id);
+  let paraphrases: Paraphrase[] = [];
+  if (translationIds.length > 0) {
+    const tPlaceholders = translationIds.map(() => '?').join(',');
+    paraphrases = database.prepare(
+      `SELECT * FROM paraphrases WHERE translation_id IN (${tPlaceholders})`
+    ).all(...translationIds) as Paraphrase[];
+  }
+
+  const paraphrasesByTranslation = new Map<number, Paraphrase[]>();
+  for (const p of paraphrases) {
+    const list = paraphrasesByTranslation.get(p.translation_id) ?? [];
+    list.push(p);
+    paraphrasesByTranslation.set(p.translation_id, list);
+  }
+
+  const translationsByPhrase = new Map<number, Translation[]>();
+  for (const t of translations) {
+    const enriched = { ...t, paraphrases: paraphrasesByTranslation.get(t.id) ?? [] };
+    const list = translationsByPhrase.get(t.phrase_id) ?? [];
+    list.push(enriched);
+    translationsByPhrase.set(t.phrase_id, list);
+  }
+
+  return phrases.map((phrase) => ({
+    ...phrase,
+    translations: translationsByPhrase.get(phrase.id) ?? [],
+  }));
+}
+
 export function getPhrases(search?: string, category?: string): Phrase[] {
   const database = getDb();
   let query = 'SELECT * FROM phrases WHERE 1=1';
@@ -200,23 +249,13 @@ export function getPhrases(search?: string, category?: string): Phrase[] {
   query += ' ORDER BY created_at DESC';
 
   const phrases = database.prepare(query).all(...params) as Phrase[];
+  return attachTranslationsAndParaphrases(database, phrases);
+}
 
-  const translationsStmt = database.prepare(
-    'SELECT * FROM translations WHERE phrase_id = ?'
-  );
-  const paraphrasesStmt = database.prepare(
-    'SELECT * FROM paraphrases WHERE translation_id = ?'
-  );
-  return phrases.map((phrase) => {
-    const translations = translationsStmt.all(phrase.id) as Translation[];
-    return {
-      ...phrase,
-      translations: translations.map((t) => ({
-        ...t,
-        paraphrases: paraphrasesStmt.all(t.id) as Paraphrase[],
-      })),
-    };
-  });
+export function getPhrasesCount(): number {
+  const database = getDb();
+  const row = database.prepare('SELECT COUNT(*) as cnt FROM phrases').get() as { cnt: number };
+  return row.cnt;
 }
 
 export function getPhraseById(id: number): Phrase | null {
@@ -224,27 +263,29 @@ export function getPhraseById(id: number): Phrase | null {
   const phrase = database.prepare('SELECT * FROM phrases WHERE id = ?').get(id) as Phrase | undefined;
   if (!phrase) return null;
 
-  const translations = database
-    .prepare('SELECT * FROM translations WHERE phrase_id = ?')
-    .all(id) as Translation[];
+  const enriched = attachTranslationsAndParaphrases(database, [phrase]);
   const review = database
     .prepare('SELECT * FROM reviews WHERE phrase_id = ?')
     .get(id) as Review | undefined;
 
-  return { ...phrase, translations, review };
+  return { ...enriched[0], review };
 }
+
+const ALLOWED_PHRASE_FIELDS = ['japanese', 'context', 'category'] as const;
 
 export function updatePhrase(
   id: number,
   data: Partial<Pick<Phrase, 'japanese' | 'context' | 'category'>>
 ): Phrase | null {
   const database = getDb();
-  const fields = Object.keys(data)
-    .map((key) => `${key} = ?`)
-    .join(', ');
-  const values = Object.values(data);
+  const safeEntries = Object.entries(data).filter(
+    ([k]) => (ALLOWED_PHRASE_FIELDS as readonly string[]).includes(k)
+  );
 
-  if (fields.length === 0) return getPhraseById(id);
+  if (safeEntries.length === 0) return getPhraseById(id);
+
+  const fields = safeEntries.map(([key]) => `${key} = ?`).join(', ');
+  const values = safeEntries.map(([, v]) => v);
 
   database.prepare(`UPDATE phrases SET ${fields} WHERE id = ?`).run(...values, id);
   return getPhraseById(id);
@@ -275,13 +316,32 @@ export function incrementFrequency(japanesePhrases: string[]): void {
 
 export function getDueReviews(): Phrase[] {
   const database = getDb();
-  const reviews = database
-    .prepare("SELECT phrase_id FROM reviews WHERE next_review <= date('now') AND retired = 0")
-    .all() as { phrase_id: number }[];
+  const phrases = database.prepare(
+    `SELECT p.* FROM reviews r
+     JOIN phrases p ON p.id = r.phrase_id
+     WHERE r.next_review <= date('now') AND r.retired = 0`
+  ).all() as Phrase[];
 
-  return reviews
-    .map((r) => getPhraseById(r.phrase_id))
-    .filter((p): p is Phrase => p !== null);
+  const enriched = attachTranslationsAndParaphrases(database, phrases);
+
+  // Attach review data
+  const phraseIds = phrases.map((p) => p.id);
+  if (phraseIds.length === 0) return [];
+  const placeholders = phraseIds.map(() => '?').join(',');
+  const reviews = database.prepare(
+    `SELECT * FROM reviews WHERE phrase_id IN (${placeholders})`
+  ).all(...phraseIds) as Review[];
+  const reviewByPhrase = new Map(reviews.map((r) => [r.phrase_id, r]));
+
+  return enriched.map((p) => ({ ...p, review: reviewByPhrase.get(p.id) }));
+}
+
+export function getRandomPhrases(limit: number): Phrase[] {
+  const database = getDb();
+  const phrases = database.prepare(
+    'SELECT * FROM phrases ORDER BY RANDOM() LIMIT ?'
+  ).all(limit) as Phrase[];
+  return attachTranslationsAndParaphrases(database, phrases);
 }
 
 export function retirePhrase(phraseId: number): void {

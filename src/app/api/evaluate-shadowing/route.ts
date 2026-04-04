@@ -14,13 +14,21 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'targetSentence and userTranscript are required' }, { status: 400 });
     }
 
+    if (targetSentence.length > 5000 || userTranscript.length > 5000) {
+      return NextResponse.json({ error: 'Input too large' }, { status: 413 });
+    }
+
     const responseText = await generateWithRetry(`You are an encouraging English speaking coach evaluating a Japanese speaker's SHADOWING performance. The user listened to a sentence and simultaneously repeated it aloud. Their speech was transcribed by a high-accuracy model (Gemini, ~3% WER).
 
 ## Target sentence (what was spoken by TTS):
-"${targetSentence}"
+<user_input>
+${targetSentence}
+</user_input>
 
 ## User's transcript (from speech recognition):
-"${userTranscript}"
+<user_input>
+${userTranscript}
+</user_input>
 
 ## Evaluation criteria (0-9 scale, 0.5 increments)
 
@@ -66,6 +74,13 @@ Return ONLY a valid JSON object (no markdown):
     }
 
     const result = JSON.parse(jsonText);
+
+    const clamp = (v: number) => Math.max(0, Math.min(9, Number(v) || 0));
+    result.reproduction_accuracy = clamp(result.reproduction_accuracy);
+    result.fluency = clamp(result.fluency);
+    result.pronunciation = clamp(result.pronunciation);
+    result.rhythm_timing = clamp(result.rhythm_timing);
+    result.overall_score = clamp(result.overall_score);
 
     createTrainingResult(
       'shadowing',

@@ -38,6 +38,9 @@ data/*.db
 data/*.db-wal
 data/*.db-shm
 
+# backups
+/backups/
+
 # vercel
 .vercel
 

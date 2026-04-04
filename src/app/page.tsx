@@ -6,8 +6,9 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import RadarChart from '@/components/RadarChart';
 import SpeechRecorder from '@/components/SpeechRecorder';
-import DictationMode from '@/components/DictationMode';
-import ShadowingMode from '@/components/ShadowingMode';
+import dynamic from 'next/dynamic';
+const DictationMode = dynamic(() => import('@/components/DictationMode'));
+const ShadowingMode = dynamic(() => import('@/components/ShadowingMode'));
 import TTSPlayer from '@/components/TTSPlayer';
 
 const STORAGE_KEY = 'training-practice-data';
@@ -41,6 +42,7 @@ export default function DashboardPage() {
   const [totalCount, setTotalCount] = useState<number | null>(null);
   const [evalStats, setEvalStats] = useState<EvalStats | null>(null);
   const [loading, setLoading] = useState(true);
+  const [dashError, setDashError] = useState<string | null>(null);
   const [practice, setPractice] = useState<PracticeData | null>(null);
   const [generating, setGenerating] = useState(false);
   const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
@@ -58,7 +60,7 @@ export default function DashboardPage() {
       try {
         const [reviewRes, phrasesRes, evalRes] = await Promise.all([
           fetch('/api/review'),
-          fetch('/api/phrases'),
+          fetch('/api/phrases?countOnly=true'),
           fetch('/api/evaluate'),
         ]);
         if (reviewRes.ok) {
@@ -67,8 +69,7 @@ export default function DashboardPage() {
         }
         if (phrasesRes.ok) {
           const phrasesData = await phrasesRes.json();
-          const phrases = Array.isArray(phrasesData) ? phrasesData : phrasesData.phrases ?? [];
-          setTotalCount(phrases.length);
+          setTotalCount(phrasesData.count ?? 0);
         }
         if (evalRes.ok) {
           const evalData = await evalRes.json();
@@ -76,8 +77,9 @@ export default function DashboardPage() {
             setEvalStats(evalData.stats);
           }
         }
-      } catch {
-        // silently ignore
+      } catch (e) {
+        setDashError('データの取得に失敗しました');
+        console.error('Dashboard fetch error:', e);
       } finally {
         setLoading(false);
       }

@@ -13,6 +13,13 @@ export async function POST(request: NextRequest) {
     });
   }
 
+  if (text.length > 200000) {
+    return new Response(JSON.stringify({ error: 'Input too large (max 200,000 characters)' }), {
+      status: 413,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }
+
   // Stream NDJSON: progress lines + final result line
   const encoder = new TextEncoder();
   const stream = new ReadableStream({

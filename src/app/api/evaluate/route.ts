@@ -25,16 +25,24 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'targetSentence and userTranscript are required' }, { status: 400 });
     }
 
+    if (targetSentence.length > 5000 || userTranscript.length > 5000) {
+      return NextResponse.json({ error: 'Input too large' }, { status: 413 });
+    }
+
     const responseText = await generateWithRetry(`You are an encouraging English speaking coach evaluating a Japanese speaker's READ-ALOUD performance. This is NOT free speech — the speaker is reading a given sentence aloud.
 
 ## Task
 Compare the user's spoken transcript (captured by browser SpeechRecognition API) against the target sentence.
 
 ## Target sentence:
-"${targetSentence}"
+<user_input>
+${targetSentence}
+</user_input>
 
 ## User's transcript (from speech recognition):
-"${userTranscript}"
+<user_input>
+${userTranscript}
+</user_input>
 
 ## Speech recognition context
 The transcript was produced by a high-accuracy speech-to-text model (Gemini, ~3% WER). The transcript is highly reliable, so you can trust it as a close representation of what the speaker actually said. Minor discrepancies (e.g., homophones like "their"/"there") may still occur but are rare.
@@ -106,6 +114,14 @@ Return ONLY a valid JSON object (no markdown):
     }
 
     const result = JSON.parse(jsonText);
+
+    // Clamp scores to 0-9 range
+    const clamp = (v: number) => Math.max(0, Math.min(9, Number(v) || 0));
+    result.fluency_coherence = clamp(result.fluency_coherence);
+    result.lexical_resource = clamp(result.lexical_resource);
+    result.grammatical_range = clamp(result.grammatical_range);
+    result.pronunciation = clamp(result.pronunciation);
+    result.overall_score = clamp(result.overall_score);
 
     const evaluation = createEvaluation(
       targetSentence,

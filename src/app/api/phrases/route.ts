@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import {
   getPhrases,
+  getPhrasesCount,
+  getDb,
   createPhrase,
   createTranslation,
   createParaphrase,
@@ -11,6 +13,12 @@ import { ExtractionResult, Phrase } from '@/types';
 export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
+    const countOnly = searchParams.get('countOnly');
+
+    if (countOnly === 'true') {
+      return NextResponse.json({ count: getPhrasesCount() });
+    }
+
     const search = searchParams.get('search') ?? undefined;
     const category = searchParams.get('category') ?? undefined;
 
@@ -35,7 +43,9 @@ export async function POST(request: NextRequest) {
     }
 
     const savedPhrases: Phrase[] = [];
+    const database = getDb();
 
+    const savePhrases = database.transaction(() => {
     for (const extraction of phrases) {
       // Skip entries with missing required fields
       if (!extraction.japanese || !extraction.translations?.length) {
@@ -91,6 +101,9 @@ export async function POST(request: NextRequest) {
         })),
       });
     }
+    }); // end transaction
+
+    savePhrases();
 
     return NextResponse.json(savedPhrases);
   } catch (error) {

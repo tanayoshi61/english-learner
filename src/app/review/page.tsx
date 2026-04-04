@@ -9,6 +9,7 @@ export default function ReviewPage() {
   const [results, setResults] = useState<ExtractionResult[] | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   useEffect(() => {
     const raw = sessionStorage.getItem('extractionResults');
@@ -37,14 +38,14 @@ export default function ReviewPage() {
       });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
-        alert(`保存に失敗しました: ${err.error ?? res.statusText}`);
+        setSaveError(`保存に失敗しました: ${err.error ?? res.statusText}`);
         return;
       }
       sessionStorage.removeItem('extractionResults');
       sessionStorage.removeItem('sessionId');
       setSaved(true);
     } catch (e) {
-      alert(`エラーが発生しました: ${e instanceof Error ? e.message : String(e)}`);
+      setSaveError(`エラーが発生しました: ${e instanceof Error ? e.message : String(e)}`);
     } finally {
       setIsSaving(false);
     }
@@ -106,6 +107,13 @@ export default function ReviewPage() {
           保存するフレーズを選択してください
         </p>
       </div>
+
+      {saveError && (
+        <div className="bg-red-50 border border-red-200 rounded-lg p-3 text-red-700 text-sm flex justify-between items-start">
+          <span>{saveError}</span>
+          <button type="button" onClick={() => setSaveError(null)} className="text-red-400 hover:text-red-600 ml-2 shrink-0">✕</button>
+        </div>
+      )}
       <ExtractionResultComponent results={results} onSave={handleSave} isSaving={isSaving} />
     </div>
   );

@@ -55,7 +55,15 @@ export default function RadarChart({ labels, values, maxValue, size = 240 }: Rad
   });
 
   return (
-    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="mx-auto">
+    <svg
+      width={size}
+      height={size}
+      viewBox={`0 0 ${size} ${size}`}
+      className="mx-auto"
+      role="img"
+      aria-label={`スコアチャート: ${labels.map((l, i) => `${l} ${values[i].toFixed(1)}`).join(', ')}`}
+    >
+      <title>スコアチャート: {labels.map((l, i) => `${l} ${values[i].toFixed(1)}`).join(', ')}</title>
       {/* Grid rings */}
       {gridRings.map((points, i) => (
         <polygon

@@ -73,6 +73,7 @@ export default function ImportPage() {
   const router = useRouter();
   const [isLoading, setIsLoading] = useState(false);
   const [batch, setBatch] = useState<BatchState | null>(null);
+  const [importError, setImportError] = useState<string | null>(null);
   const allResultsRef = useRef<ExtractionResult[]>([]);
 
   function updateFileProgress(index: number, update: Partial<FileProgress>) {
@@ -135,11 +136,11 @@ export default function ImportPage() {
       sessionStorage.setItem('extractionResults', JSON.stringify(allResultsRef.current));
       sessionStorage.removeItem('sessionId');
       if (errors.length > 0) {
-        alert(`一部ファイルでエラーが発生しました:\n${errors.join('\n')}`);
+        setImportError(`一部ファイルでエラーが発生しました:\n${errors.join('\n')}`);
       }
       router.push('/review');
     } else {
-      alert(`すべてのファイルで抽出に失敗しました:\n${errors.join('\n')}`);
+      setImportError(`すべてのファイルで抽出に失敗しました:\n${errors.join('\n')}`);
     }
 
     setIsLoading(false);
@@ -174,6 +175,13 @@ export default function ImportPage() {
           アップロード後はページを閉じずにお待ちください。
         </p>
       </div>
+
+      {importError && (
+        <div className="bg-red-50 border border-red-200 rounded-lg p-3 text-red-700 text-sm flex justify-between items-start">
+          <pre className="whitespace-pre-wrap">{importError}</pre>
+          <button type="button" onClick={() => setImportError(null)} className="text-red-400 hover:text-red-600 ml-2 shrink-0">✕</button>
+        </div>
+      )}
 
       <div className="bg-white rounded-xl border border-slate-200 p-6 shadow-sm">
         <TextInput onSubmit={handleSubmit} onSubmitBatch={handleSubmitBatch} isLoading={isLoading} />

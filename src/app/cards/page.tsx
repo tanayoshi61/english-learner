@@ -11,6 +11,7 @@ export default function CardsPage() {
   const [loading, setLoading] = useState(true);
   const [reviewed, setReviewed] = useState(0);
   const [done, setDone] = useState(false);
+  const [fetchError, setFetchError] = useState<string | null>(null);
 
   useEffect(() => {
     async function fetchCards() {
@@ -20,8 +21,9 @@ export default function CardsPage() {
           const data = await res.json();
           setCards(Array.isArray(data) ? data : []);
         }
-      } catch {
-        // ignore
+      } catch (e) {
+        setFetchError('カードの取得に失敗しました');
+        console.error('Fetch cards error:', e);
       } finally {
         setLoading(false);
       }
@@ -58,6 +60,15 @@ export default function CardsPage() {
       <div className="py-6 space-y-4">
         <h1 className="text-2xl font-bold text-slate-900">フラッシュカード</h1>
         <div className="h-64 bg-slate-100 rounded-xl animate-pulse" />
+      </div>
+    );
+  }
+
+  if (fetchError) {
+    return (
+      <div className="py-6 space-y-4">
+        <h1 className="text-2xl font-bold text-slate-900">フラッシュカード</h1>
+        <div className="bg-red-50 border border-red-200 rounded-lg p-3 text-red-700 text-sm">{fetchError}</div>
       </div>
     );
   }

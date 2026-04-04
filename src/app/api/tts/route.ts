@@ -17,6 +17,10 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'text is required' }, { status: 400 });
     }
 
+    if (text.length > 1000) {
+      return NextResponse.json({ error: 'Input too large (max 1,000 characters)' }, { status: 413 });
+    }
+
     const tts = new EdgeTTS(escapeXml(text), 'en-US-AndrewMultilingualNeural');
     const result = await tts.synthesize();
 

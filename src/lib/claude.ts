@@ -3,8 +3,17 @@ import { GoogleGenAI } from '@google/genai';
 import { ExtractionResult } from '@/types';
 import { getExistingJapanesePhrases, incrementFrequency } from '@/lib/db';
 
-const groq = new Groq({ apiKey: process.env.GROQ_API_KEY! });
-const gemini = new GoogleGenAI({ apiKey: process.env.GOOGLE_AI_API_KEY! });
+function getGroqClient() {
+  const apiKey = process.env.GROQ_API_KEY;
+  if (!apiKey) throw new Error('GROQ_API_KEY environment variable is not set');
+  return new Groq({ apiKey });
+}
+
+function getGeminiClient() {
+  const apiKey = process.env.GOOGLE_AI_API_KEY;
+  if (!apiKey) throw new Error('GOOGLE_AI_API_KEY environment variable is not set');
+  return new GoogleGenAI({ apiKey });
+}
 
 // Groq models (primary) → Gemini models (fallback)
 const MODEL_CHAIN = [
@@ -43,7 +52,7 @@ export async function generateWithRetry(prompt: string, maxRetries = 3): Promise
     for (let attempt = 0; attempt <= maxRetries; attempt++) {
       try {
         if (provider === 'groq') {
-          const res = await groq.chat.completions.create({
+          const res = await getGroqClient().chat.completions.create({
             model,
             messages: [{ role: 'user', content: prompt }],
             temperature: 0.7,
@@ -53,7 +62,7 @@ export async function generateWithRetry(prompt: string, maxRetries = 3): Promise
           if (!text) throw new Error('Empty response from Groq');
           return text;
         } else {
-          const res = await gemini.models.generateContent({
+          const res = await getGeminiClient().models.generateContent({
             model,
             contents: [{ role: 'user', parts: [{ text: prompt }] }],
             config: {
@@ -97,8 +106,9 @@ export async function generateWithRetry(prompt: string, maxRetries = 3): Promise
  * Gemini-only multimodal generation (for audio transcription etc.)
  */
 export async function generateMultimodal(
-  params: Omit<Parameters<typeof gemini.models.generateContent>[0], 'model'>,
+  params: Omit<Parameters<ReturnType<typeof getGeminiClient>['models']['generateContent']>[0], 'model'>,
 ): Promise<string> {
+  const gemini = getGeminiClient();
   const models = ['gemini-2.5-flash', 'gemini-2.0-flash'];
   for (const model of models) {
     try {

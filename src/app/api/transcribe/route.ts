@@ -10,6 +10,16 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'audio file is required' }, { status: 400 });
     }
 
+    const MAX_SIZE = 25 * 1024 * 1024; // 25MB
+    if (audioFile.size > MAX_SIZE) {
+      return NextResponse.json({ error: 'Audio file too large (max 25MB)' }, { status: 413 });
+    }
+
+    const ALLOWED_TYPES = ['audio/webm', 'audio/mp4', 'audio/mpeg', 'audio/wav', 'audio/ogg'];
+    if (audioFile.type && !ALLOWED_TYPES.includes(audioFile.type)) {
+      return NextResponse.json({ error: 'Unsupported audio format' }, { status: 415 });
+    }
+
     const arrayBuffer = await audioFile.arrayBuffer();
     const base64Audio = Buffer.from(arrayBuffer).toString('base64');
 

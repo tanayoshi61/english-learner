@@ -14,13 +14,21 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'targetSentence and userTypedText are required' }, { status: 400 });
     }
 
+    if (targetSentence.length > 5000 || userTypedText.length > 5000) {
+      return NextResponse.json({ error: 'Input too large' }, { status: 413 });
+    }
+
     const responseText = await generateWithRetry(`You are an encouraging English listening coach evaluating a Japanese speaker's DICTATION performance. The user listened to a sentence read aloud (via TTS) and typed what they heard.
 
 ## Target sentence (what was spoken):
-"${targetSentence}"
+<user_input>
+${targetSentence}
+</user_input>
 
 ## User's typed text (what they wrote):
-"${userTypedText}"
+<user_input>
+${userTypedText}
+</user_input>
 
 ## Evaluation criteria (0-9 scale, 0.5 increments)
 
@@ -55,6 +63,13 @@ Return ONLY a valid JSON object (no markdown):
     }
 
     const result = JSON.parse(jsonText);
+
+    const clamp = (v: number) => Math.max(0, Math.min(9, Number(v) || 0));
+    result.listening_comprehension = clamp(result.listening_comprehension);
+    result.vocabulary_recognition = clamp(result.vocabulary_recognition);
+    result.grammar_accuracy = clamp(result.grammar_accuracy);
+    result.overall_score = clamp(result.overall_score);
+    result.accuracy_score = Math.max(0, Math.min(100, Number(result.accuracy_score) || 0));
 
     createTrainingResult(
       'dictation',

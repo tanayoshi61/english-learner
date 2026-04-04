@@ -11,8 +11,20 @@ interface TTSPlayerProps {
 
 const SPEEDS = [0.75, 1.0, 1.25] as const;
 
-// Module-level cache: text → blob URL (survives re-renders, cleared on page nav)
+// LRU cache: text → blob URL (max 10 entries to prevent memory leak)
+const MAX_CACHE_SIZE = 10;
 const audioCache = new Map<string, string>();
+
+function evictOldestCacheEntry() {
+  if (audioCache.size >= MAX_CACHE_SIZE) {
+    const oldest = audioCache.keys().next().value;
+    if (oldest !== undefined) {
+      const url = audioCache.get(oldest);
+      if (url) URL.revokeObjectURL(url);
+      audioCache.delete(oldest);
+    }
+  }
+}
 
 async function fetchTtsAudio(text: string): Promise<string> {
   const cached = audioCache.get(text);
@@ -27,6 +39,7 @@ async function fetchTtsAudio(text: string): Promise<string> {
   if (!res.ok) throw new Error('TTS request failed');
 
   const blob = await res.blob();
+  evictOldestCacheEntry();
   const url = URL.createObjectURL(blob);
   audioCache.set(text, url);
   return url;
@@ -133,6 +146,8 @@ export default function TTSPlayer({ text, onPlayStart, onPlayEnd }: TTSPlayerPro
           step="0.005"
           value={progress}
           onChange={handleSeek}
+          aria-label="再生位置"
+          aria-valuetext={`${Math.round(progress * 100)}%`}
           className="flex-1 h-1.5 accent-blue-500 cursor-pointer"
         />
         <span className="text-[10px] text-slate-400 font-mono w-8 text-right">

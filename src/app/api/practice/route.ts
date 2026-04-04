@@ -1,17 +1,15 @@
 import { NextResponse } from 'next/server';
 import { generateWithRetry } from '@/lib/claude';
-import { getPhrases, getExpressions } from '@/lib/db';
+import { getRandomPhrases, getExpressions, getPhrasesCount } from '@/lib/db';
 
 export async function POST() {
   try {
-    const allPhrases = getPhrases();
-    if (allPhrases.length === 0) {
+    const count = getPhrasesCount();
+    if (count === 0) {
       return NextResponse.json({ error: 'No phrases saved yet' }, { status: 400 });
     }
 
-    // Sample up to 10 phrases randomly to keep prompt compact
-    const shuffled = allPhrases.sort(() => Math.random() - 0.5);
-    const phrases = shuffled.slice(0, 10);
+    const phrases = getRandomPhrases(10);
 
     const phraseList = phrases.map((p) => {
       const translations = (p.translations ?? []).map((t) => t.english).join(' / ');

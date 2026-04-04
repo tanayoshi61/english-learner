@@ -21,6 +21,7 @@ export default function BrowsePage() {
   const [category, setCategory] = useState('all');
   const [phrases, setPhrases] = useState<Phrase[]>([]);
   const [loading, setLoading] = useState(true);
+  const [fetchError, setFetchError] = useState<string | null>(null);
 
   const debouncedSearch = useDebounce(search, 300);
 
@@ -36,8 +37,9 @@ export default function BrowsePage() {
         const data = await res.json();
         setPhrases(Array.isArray(data) ? data : data.phrases ?? []);
       }
-    } catch {
-      // ignore
+    } catch (e) {
+      setFetchError('フレーズの取得に失敗しました');
+      console.error('Fetch phrases error:', e);
     } finally {
       setLoading(false);
     }
@@ -55,8 +57,9 @@ export default function BrowsePage() {
       } else {
         alert('削除に失敗しました');
       }
-    } catch {
-      alert('削除に失敗しました');
+    } catch (e) {
+      setFetchError('削除に失敗しました');
+      console.error('Delete phrase error:', e);
     }
   }
 
@@ -68,6 +71,13 @@ export default function BrowsePage() {
           保存済みの英語フレーズを検索・閲覧できます
         </p>
       </div>
+
+      {fetchError && (
+        <div className="bg-red-50 border border-red-200 rounded-lg p-3 text-red-700 text-sm flex justify-between items-start">
+          <span>{fetchError}</span>
+          <button type="button" onClick={() => setFetchError(null)} className="text-red-400 hover:text-red-600 ml-2 shrink-0">✕</button>
+        </div>
+      )}
 
       <div className="flex gap-3 flex-col sm:flex-row">
         <Input

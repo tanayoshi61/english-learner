@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import TTSPlayer from '@/components/TTSPlayer';
 import TextDiff, { computeDiff } from '@/components/TextDiff';
@@ -27,6 +27,13 @@ export default function ShadowingMode({ sentence, onNext }: ShadowingModeProps) 
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
   const stopTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Cleanup timer on unmount
+  useEffect(() => {
+    return () => {
+      if (stopTimerRef.current) clearTimeout(stopTimerRef.current);
+    };
+  }, []);
 
   const startRecording = useCallback(async () => {
     try {
