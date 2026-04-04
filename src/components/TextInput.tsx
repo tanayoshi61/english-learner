@@ -4,57 +4,104 @@ import { useCallback, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 
+export type SourceType = 'meeting' | 'reading';
+
 export interface FileEntry {
   name: string;
   text: string;
+  sourceType: SourceType;
 }
 
 interface TextInputProps {
-  onSubmit: (text: string) => void;
+  onSubmit: (text: string, sourceType: SourceType) => void;
   onSubmitBatch: (files: FileEntry[]) => void;
   isLoading: boolean;
 }
 
 function isAcceptedFile(file: File): boolean {
-  return file.name.endsWith('.txt') || file.name.endsWith('.md');
+  return file.name.endsWith('.txt') || file.name.endsWith('.md') || file.name.endsWith('.pdf');
 }
 
 export default function TextInput({ onSubmit, onSubmitBatch, isLoading }: TextInputProps) {
   const [text, setText] = useState('');
   const [files, setFiles] = useState<FileEntry[]>([]);
   const [dragging, setDragging] = useState(false);
+  const [parsingPdfs, setParsingPdfs] = useState<Set<string>>(new Set());
+  const [sourceType, setSourceType] = useState<SourceType>('meeting');
   const fileInputRef = useRef<HTMLInputElement>(null);
   const dragCounter = useRef(0);
 
-  const readFiles = useCallback((fileList: File[]) => {
+  const parsePdf = useCallback(async (file: File): Promise<FileEntry> => {
+    const formData = new FormData();
+    formData.append('file', file);
+    const res = await fetch('/api/parse-pdf', { method: 'POST', body: formData });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error ?? 'PDF解析に失敗しました');
+    }
+    const data = await res.json();
+    const suffix = data.wasTranslated ? ' (翻訳済)' : '';
+    return { name: file.name + suffix, text: data.text, sourceType: 'reading' as SourceType };
+  }, []);
+
+  const readFiles = useCallback(async (fileList: File[]) => {
     const accepted = fileList.filter(isAcceptedFile);
     if (accepted.length === 0) return;
 
-    if (accepted.length === 1 && files.length === 0) {
-      const file = accepted[0];
-      const reader = new FileReader();
-      reader.onload = (ev) => {
-        setText(ev.target?.result as string ?? '');
-      };
-      reader.readAsText(file);
-      setFiles([]);
-    } else {
-      const entries: FileEntry[] = [...files];
-      let loaded = 0;
-      accepted.forEach((file) => {
-        const reader = new FileReader();
-        reader.onload = (ev) => {
-          entries.push({ name: file.name, text: ev.target?.result as string ?? '' });
-          loaded++;
-          if (loaded === accepted.length) {
-            setFiles([...entries]);
-            setText('');
-          }
-        };
-        reader.readAsText(file);
+    const pdfFiles = accepted.filter((f) => f.name.endsWith('.pdf'));
+    const textFiles = accepted.filter((f) => !f.name.endsWith('.pdf'));
+
+    // Track parsing PDFs
+    if (pdfFiles.length > 0) {
+      setParsingPdfs((prev) => {
+        const next = new Set(prev);
+        pdfFiles.forEach((f) => next.add(f.name));
+        return next;
       });
     }
-  }, [files]);
+
+    // Read text files client-side
+    const textEntries: FileEntry[] = await Promise.all(
+      textFiles.map(
+        (file) =>
+          new Promise<FileEntry>((resolve) => {
+            const reader = new FileReader();
+            reader.onload = (ev) => {
+              resolve({ name: file.name, text: (ev.target?.result as string) ?? '', sourceType: 'meeting' });
+            };
+            reader.readAsText(file);
+          })
+      )
+    );
+
+    // Parse PDFs server-side
+    const pdfEntries: FileEntry[] = [];
+    for (const file of pdfFiles) {
+      try {
+        const entry = await parsePdf(file);
+        pdfEntries.push(entry);
+      } catch (e) {
+        alert(`${file.name}: ${e instanceof Error ? e.message : 'PDF解析に失敗しました'}`);
+      } finally {
+        setParsingPdfs((prev) => {
+          const next = new Set(prev);
+          next.delete(file.name);
+          return next;
+        });
+      }
+    }
+
+    const allEntries = [...textEntries, ...pdfEntries];
+    if (allEntries.length === 0) return;
+
+    if (allEntries.length === 1 && files.length === 0) {
+      setText(allEntries[0].text);
+      setFiles([]);
+    } else {
+      setFiles((prev) => [...prev, ...allEntries]);
+      setText('');
+    }
+  }, [files, parsePdf]);
 
   function handleFileUpload(e: React.ChangeEvent<HTMLInputElement>) {
     const selected = e.target.files;
@@ -105,11 +152,12 @@ export default function TextInput({ onSubmit, onSubmitBatch, isLoading }: TextIn
     if (files.length > 0) {
       onSubmitBatch(files);
     } else if (text.trim()) {
-      onSubmit(text);
+      onSubmit(text, sourceType);
     }
   }
 
   const hasContent = files.length > 0 || text.trim().length > 0;
+  const isParsing = parsingPdfs.size > 0;
 
   return (
     <form
@@ -133,12 +181,12 @@ export default function TextInput({ onSubmit, onSubmitBatch, isLoading }: TextIn
           <p className="font-medium text-slate-600">
             ファイルをドラッグ&ドロップ
           </p>
-          <p className="mt-1 text-xs">またはクリックして選択（.txt, .md・複数可）</p>
+          <p className="mt-1 text-xs">またはクリックして選択（.txt, .md, .pdf・複数可）</p>
         </div>
         <input
           ref={fileInputRef}
           type="file"
-          accept=".txt,.md"
+          accept=".txt,.md,.pdf"
           multiple
           className="hidden"
           onChange={handleFileUpload}
@@ -186,6 +234,18 @@ export default function TextInput({ onSubmit, onSubmitBatch, isLoading }: TextIn
         </div>
       )}
 
+      {parsingPdfs.size > 0 && (
+        <div className="space-y-1.5">
+          {Array.from(parsingPdfs).map((name) => (
+            <div key={name} className="flex items-center gap-2 bg-blue-50 rounded-md px-3 py-2 text-sm">
+              <span className="text-blue-400 animate-spin inline-block">⟳</span>
+              <span className="text-blue-700 truncate">{name}</span>
+              <span className="text-xs text-blue-400 shrink-0">PDF解析・翻訳中...</span>
+            </div>
+          ))}
+        </div>
+      )}
+
       {files.length === 0 && (
         <>
           <div className="relative flex items-center py-1">
@@ -194,13 +254,39 @@ export default function TextInput({ onSubmit, onSubmitBatch, isLoading }: TextIn
             <div className="flex-1 border-t border-slate-200" />
           </div>
           <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">
-              会議テキスト
-            </label>
+            <div className="flex items-center gap-3 mb-1">
+              <label className="block text-sm font-medium text-slate-700">テキスト</label>
+              <div className="flex gap-1 bg-slate-100 rounded-md p-0.5">
+                <button
+                  type="button"
+                  className={`px-2.5 py-1 text-xs rounded transition-colors ${
+                    sourceType === 'meeting'
+                      ? 'bg-white text-slate-700 shadow-sm font-medium'
+                      : 'text-slate-500 hover:text-slate-700'
+                  }`}
+                  onClick={() => setSourceType('meeting')}
+                >
+                  会議
+                </button>
+                <button
+                  type="button"
+                  className={`px-2.5 py-1 text-xs rounded transition-colors ${
+                    sourceType === 'reading'
+                      ? 'bg-white text-slate-700 shadow-sm font-medium'
+                      : 'text-slate-500 hover:text-slate-700'
+                  }`}
+                  onClick={() => setSourceType('reading')}
+                >
+                  読書・記事
+                </button>
+              </div>
+            </div>
             <Textarea
               value={text}
               onChange={(e) => setText(e.target.value)}
-              placeholder="会議の文字起こしや議事録をここに貼り付けてください..."
+              placeholder={sourceType === 'meeting'
+                ? '会議の文字起こしや議事録をここに貼り付けてください...'
+                : '小説・記事・論文などのテキストをここに貼り付けてください...'}
               className="min-h-[240px] resize-y font-mono text-sm"
               disabled={isLoading}
             />
@@ -209,7 +295,7 @@ export default function TextInput({ onSubmit, onSubmitBatch, isLoading }: TextIn
       )}
 
       <div className="flex justify-end">
-        <Button type="submit" disabled={isLoading || !hasContent}>
+        <Button type="submit" disabled={isLoading || isParsing || !hasContent}>
           {isLoading ? '抽出中...' : files.length > 1 ? `${files.length} 件を一括抽出` : 'フレーズを抽出'}
         </Button>
       </div>

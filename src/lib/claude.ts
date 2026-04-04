@@ -1,8 +1,17 @@
-import Anthropic from '@anthropic-ai/sdk';
+import Groq from 'groq-sdk';
+import { GoogleGenAI } from '@google/genai';
 import { ExtractionResult } from '@/types';
 import { getExistingJapanesePhrases, incrementFrequency } from '@/lib/db';
 
-const client = new Anthropic();
+const groq = new Groq({ apiKey: process.env.GROQ_API_KEY! });
+const gemini = new GoogleGenAI({ apiKey: process.env.GOOGLE_AI_API_KEY! });
+
+// Groq models (primary) → Gemini models (fallback)
+const MODEL_CHAIN = [
+  { provider: 'groq' as const, model: 'llama-3.3-70b-versatile' },
+  { provider: 'gemini' as const, model: 'gemini-2.5-flash' },
+  { provider: 'gemini' as const, model: 'gemini-2.0-flash' },
+];
 
 export interface ExtractedExpression {
   english: string;
@@ -17,15 +26,95 @@ interface ExtractionResponse {
   expressions: ExtractedExpression[];
 }
 
+function parseJsonResponse(text: string): unknown {
+  let jsonText = text.trim();
+  if (jsonText.startsWith('```')) {
+    jsonText = jsonText.replace(/^```(?:json)?\s*\n?/, '').replace(/\n?```\s*$/, '');
+  }
+  return JSON.parse(jsonText);
+}
+
+/**
+ * Generate text with automatic model fallback: Groq → Gemini 2.5 Flash → Gemini 2.0 Flash.
+ * Returns the response text string.
+ */
+export async function generateWithRetry(prompt: string, maxRetries = 3): Promise<string> {
+  for (const { provider, model } of MODEL_CHAIN) {
+    for (let attempt = 0; attempt <= maxRetries; attempt++) {
+      try {
+        if (provider === 'groq') {
+          const res = await groq.chat.completions.create({
+            model,
+            messages: [{ role: 'user', content: prompt }],
+            temperature: 0.7,
+            response_format: { type: 'json_object' },
+          });
+          const text = res.choices[0]?.message?.content;
+          if (!text) throw new Error('Empty response from Groq');
+          return text;
+        } else {
+          const res = await gemini.models.generateContent({
+            model,
+            contents: [{ role: 'user', parts: [{ text: prompt }] }],
+            config: {
+              responseMimeType: 'application/json',
+            },
+          });
+          const text = res.text;
+          if (!text) throw new Error('Empty response from Gemini');
+          return text;
+        }
+      } catch (err: unknown) {
+        const status = (err as { status?: number }).status;
+        const errStr = String(err);
+
+        if (status === 429) {
+          // Daily quota exhausted → skip to next model
+          if (errStr.includes('PerDay') || errStr.includes('rate_limit')) {
+            console.log(`Quota exhausted for ${provider}/${model}, falling back...`);
+            break;
+          }
+          // Per-minute rate limit → wait and retry
+          if (attempt < maxRetries) {
+            const retryMatch = errStr.match(/retryDelay":"(\d+)s/) || errStr.match(/try again in (\d+[\.\d]*)s/);
+            const waitSec = retryMatch ? Math.ceil(parseFloat(retryMatch[1])) + 2 : 15 * (attempt + 1);
+            console.log(`Rate limited (${provider}/${model}), waiting ${waitSec}s... (retry ${attempt + 1}/${maxRetries})`);
+            await new Promise((resolve) => setTimeout(resolve, waitSec * 1000));
+            continue;
+          }
+        }
+
+        // Other error or retries exhausted → try next model
+        console.log(`${provider}/${model} failed: ${errStr.slice(0, 200)}, falling back...`);
+        break;
+      }
+    }
+  }
+  throw new Error('All models exhausted');
+}
+
+/**
+ * Gemini-only multimodal generation (for audio transcription etc.)
+ */
+export async function generateMultimodal(
+  params: Omit<Parameters<typeof gemini.models.generateContent>[0], 'model'>,
+): Promise<string> {
+  const models = ['gemini-2.5-flash', 'gemini-2.0-flash'];
+  for (const model of models) {
+    try {
+      const res = await gemini.models.generateContent({ ...params, model });
+      if (res.text) return res.text;
+    } catch (err: unknown) {
+      console.log(`Gemini ${model} multimodal failed, trying next...`);
+      if (model === models[models.length - 1]) throw err;
+    }
+  }
+  throw new Error('Multimodal generation failed');
+}
+
 export async function extractPhrases(text: string): Promise<{ phrases: ExtractionResult[]; expressions: ExtractedExpression[] }> {
   const existingPhrases = getExistingJapanesePhrases();
-  const response = await client.messages.create({
-    model: 'claude-sonnet-4-20250514',
-    max_tokens: 16384,
-    messages: [
-      {
-        role: 'user',
-        content: `You are an expert in Japanese business language and meeting communication. Your task is to extract as many useful phrases as possible from the following Japanese meeting text.
+  const prompt = `You are an expert in Japanese business language and meeting communication. Your task is to extract as many useful phrases as possible from the following Japanese meeting text.
 
 ## Extraction guidelines — be EXHAUSTIVE
 
@@ -112,31 +201,17 @@ Return ONLY a valid JSON object (no markdown, no extra text) with this exact str
 ${existingPhrases.map((p) => `- ${p}`).join('\n')}` : ''}
 
 Meeting text:
-${text}`,
-      },
-    ],
-  });
+${text}`;
 
-  const content = response.content[0];
-  if (content.type !== 'text') {
-    throw new Error('Unexpected response type from Claude');
-  }
+  const content = await generateWithRetry(prompt);
+  const parsed = parseJsonResponse(content);
 
-  let jsonText = content.text.trim();
-  // Strip markdown code block if Claude wraps the response
-  if (jsonText.startsWith('```')) {
-    jsonText = jsonText.replace(/^```(?:json)?\s*\n?/, '').replace(/\n?```\s*$/, '');
-  }
-  const parsed = JSON.parse(jsonText);
-
-  // Support both old array format and new object format
   if (Array.isArray(parsed)) {
     return { phrases: parsed as ExtractionResult[], expressions: [] };
   }
 
   const result = parsed as ExtractionResponse;
 
-  // Increment frequency for existing phrases found in the text
   if (result.found_existing && result.found_existing.length > 0) {
     incrementFrequency(result.found_existing);
   }
@@ -145,4 +220,177 @@ ${text}`,
     phrases: result.new_phrases ?? [],
     expressions: result.expressions ?? [],
   };
+}
+
+async function extractFromReadingChunk(text: string, existingPhrases: string[]): Promise<{ phrases: ExtractionResult[]; expressions: ExtractedExpression[]; foundExisting: string[] }> {
+  const prompt = `You are an expert English vocabulary instructor for Japanese learners. Extract as many useful English vocabulary items as possible from the following English text (novel, article, essay, etc.).
+
+## Extraction guidelines — be MAXIMALLY EXHAUSTIVE
+
+You MUST extract at minimum 40 items. Go through the text sentence by sentence and extract EVERY word and phrase worth learning:
+
+- **Vocabulary**: ALL words beyond JLPT N2 / CEFR B1 level. When in doubt, include it.
+- **Idioms & figurative language**: every metaphor, simile, idiomatic expression
+- **Phrasal verbs**: ALL multi-word verbs (e.g., "come across as", "bring up", "put off")
+- **Collocations**: ALL natural word pairings (e.g., "make a decision", "heavy rain")
+- **Literary/stylistic expressions**: narrative techniques, descriptive phrases
+- **Domain-specific terms**: technical or specialized vocabulary
+- **Connectors & discourse markers**: sophisticated transitions
+- **Nuanced adjectives/adverbs**: words conveying subtle meaning
+- **Cultural references**: expressions requiring cultural context
+- **Preposition patterns**: non-obvious preposition usage (e.g., "insist on", "result in")
+- **Formal/informal register shifts**: words that change tone
+
+IMPORTANT: Extract BOTH single words AND multi-word expressions. If a sentence contains 3 learnable items, extract all 3. Do NOT be conservative.
+
+For each item, provide:
+- Japanese equivalent (natural translation)
+- Context explaining meaning and usage
+- Category (vocabulary, idiom, phrasal_verb, collocation, literary, technical, connector, nuance, cultural, preposition, other)
+- 2-3 English translations with different registers, IPA, usage notes, example sentences
+- For each translation, 1-2 paraphrases with nuance notes
+
+## Expression & Vocabulary Patterns
+
+Also extract 20-40 reusable English EXPRESSIONS and VOCABULARY PATTERNS. Categories:
+- **collocation**: natural word pairings
+- **idiom**: figurative expressions
+- **discourse_marker**: connectors and transitions
+- **hedge**: softening/qualifying language
+- **phrasal_verb**: multi-word verbs
+- **domain_term**: subject-specific vocabulary
+
+Return ONLY valid JSON (no markdown):
+{
+  "new_phrases": [
+    {
+      "japanese": "日本語訳",
+      "context": "meaning and usage explanation",
+      "category": "category",
+      "translations": [
+        {
+          "english": "English word/phrase",
+          "pronunciation": "/IPA/",
+          "register": "formal" | "neutral" | "casual",
+          "usage_note": "when/how to use",
+          "example_sentence": "example in different context",
+          "paraphrases": [
+            { "english": "synonym", "pronunciation": "/IPA/", "nuance": "difference" }
+          ]
+        }
+      ]
+    }
+  ],
+  "expressions": [
+    {
+      "english": "expression",
+      "category": "collocation" | "idiom" | "discourse_marker" | "hedge" | "phrasal_verb" | "domain_term",
+      "context_note": "Japanese explanation",
+      "example_usage": "example sentence"
+    }
+  ],
+  "found_existing": ["既存フレーズA"]
+}
+
+- "new_phrases": newly extracted items (do NOT include any from the existing list)
+- "found_existing": existing phrases found in the text${existingPhrases.length > 0 ? `
+
+## Existing phrases (do NOT extract again, report in found_existing if they appear)
+${existingPhrases.map((p) => `- ${p}`).join('\n')}` : ''}
+
+Text to analyze:
+${text}`;
+
+  const content = await generateWithRetry(prompt);
+  const parsed = parseJsonResponse(content);
+
+  if (Array.isArray(parsed)) {
+    return { phrases: parsed as ExtractionResult[], expressions: [], foundExisting: [] };
+  }
+
+  const result = parsed as ExtractionResponse;
+  return {
+    phrases: result.new_phrases ?? [],
+    expressions: result.expressions ?? [],
+    foundExisting: result.found_existing ?? [],
+  };
+}
+
+export interface ExtractionProgress {
+  current: number;
+  total: number;
+  phase: 'extracting' | 'waiting';
+}
+
+export async function extractFromReading(
+  text: string,
+  onProgress?: (progress: ExtractionProgress) => void,
+): Promise<{ phrases: ExtractionResult[]; expressions: ExtractedExpression[] }> {
+  const { chunkText } = await import('@/lib/chunker');
+  const existingPhrases = getExistingJapanesePhrases();
+
+  const chunks = chunkText(text, 10000);
+
+  const allPhrases: ExtractionResult[] = [];
+  const allExpressions: ExtractedExpression[] = [];
+  const allFoundExisting: string[] = [];
+
+  for (let i = 0; i < chunks.length; i++) {
+    if (i > 0) {
+      onProgress?.({ current: i, total: chunks.length, phase: 'waiting' });
+      // Short delay between requests (Groq handles 14,400/day)
+      await new Promise((resolve) => setTimeout(resolve, 300));
+    }
+    onProgress?.({ current: i + 1, total: chunks.length, phase: 'extracting' });
+    const r = await extractFromReadingChunk(chunks[i], existingPhrases);
+    allPhrases.push(...r.phrases);
+    allExpressions.push(...r.expressions);
+    allFoundExisting.push(...r.foundExisting);
+  }
+
+  const uniqueFound = [...new Set(allFoundExisting)];
+  if (uniqueFound.length > 0) {
+    incrementFrequency(uniqueFound);
+  }
+
+  const seenPhrases = new Set<string>();
+  const dedupedPhrases = allPhrases.filter((p) => {
+    if (!p.japanese) return false;
+    const key = p.japanese.toLowerCase();
+    if (seenPhrases.has(key)) return false;
+    seenPhrases.add(key);
+    return true;
+  });
+
+  const seenExpressions = new Set<string>();
+  const dedupedExpressions = allExpressions.filter((e) => {
+    if (!e.english) return false;
+    const key = e.english.toLowerCase();
+    if (seenExpressions.has(key)) return false;
+    seenExpressions.add(key);
+    return true;
+  });
+
+  return {
+    phrases: dedupedPhrases,
+    expressions: dedupedExpressions,
+  };
+}
+
+export async function translateJapaneseToEnglish(text: string): Promise<string> {
+  const { chunkText } = await import('@/lib/chunker');
+  const chunks = chunkText(text, 12000);
+
+  const translated: string[] = [];
+  for (let i = 0; i < chunks.length; i++) {
+    if (i > 0) {
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+    }
+    const content = await generateWithRetry(
+      `Translate the following Japanese text into natural, fluent English. Preserve paragraph breaks and structure. Do not summarize or omit any content. Keep proper nouns as-is when appropriate. Output ONLY the English translation, no commentary.\n\n${chunks[i]}`
+    );
+    translated.push(content);
+  }
+
+  return translated.join('\n\n');
 }

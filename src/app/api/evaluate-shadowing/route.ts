@@ -1,8 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import Anthropic from '@anthropic-ai/sdk';
+import { generateWithRetry } from '@/lib/claude';
 import { createTrainingResult } from '@/lib/db';
-
-const client = new Anthropic();
 
 export async function POST(request: NextRequest) {
   try {
@@ -16,13 +14,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'targetSentence and userTranscript are required' }, { status: 400 });
     }
 
-    const response = await client.messages.create({
-      model: 'claude-sonnet-4-20250514',
-      max_tokens: 2048,
-      messages: [
-        {
-          role: 'user',
-          content: `You are an encouraging English speaking coach evaluating a Japanese speaker's SHADOWING performance. The user listened to a sentence and simultaneously repeated it aloud. Their speech was transcribed by a high-accuracy model (Gemini, ~3% WER).
+    const responseText = await generateWithRetry(`You are an encouraging English speaking coach evaluating a Japanese speaker's SHADOWING performance. The user listened to a sentence and simultaneously repeated it aloud. Their speech was transcribed by a high-accuracy model (Gemini, ~3% WER).
 
 ## Target sentence (what was spoken by TTS):
 "${targetSentence}"
@@ -66,15 +58,9 @@ Return ONLY a valid JSON object (no markdown):
 ## drills guidelines
 - Include 1-3 drills for words that were misrecognized or dropped.
 - If overall score is 7.5+, include 1 drill for polish. If lower, include 2-3.
-- If no clear issues, return an empty drills array.`,
-        },
-      ],
-    });
+- If no clear issues, return an empty drills array.`);
 
-    const content = response.content[0];
-    if (content.type !== 'text') throw new Error('Unexpected response type');
-
-    let jsonText = content.text.trim();
+    let jsonText = responseText.trim();
     if (jsonText.startsWith('```')) {
       jsonText = jsonText.replace(/^```(?:json)?\s*\n?/, '').replace(/\n?```\s*$/, '');
     }

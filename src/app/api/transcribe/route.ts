@@ -1,7 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { GoogleGenAI } from '@google/genai';
-
-const ai = new GoogleGenAI({ apiKey: process.env.GOOGLE_AI_API_KEY! });
+import { generateMultimodal } from '@/lib/claude';
 
 export async function POST(request: NextRequest) {
   try {
@@ -15,8 +13,7 @@ export async function POST(request: NextRequest) {
     const arrayBuffer = await audioFile.arrayBuffer();
     const base64Audio = Buffer.from(arrayBuffer).toString('base64');
 
-    const response = await ai.models.generateContent({
-      model: 'gemini-2.5-flash',
+    const transcript = await generateMultimodal({
       contents: [
         {
           role: 'user',
@@ -35,9 +32,7 @@ export async function POST(request: NextRequest) {
       ],
     });
 
-    const transcript = response.text?.trim() ?? '';
-
-    return NextResponse.json({ transcript });
+    return NextResponse.json({ transcript: transcript.trim() });
   } catch (error) {
     console.error('Transcribe error:', error);
     return NextResponse.json({ error: 'Failed to transcribe audio' }, { status: 500 });

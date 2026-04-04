@@ -1,8 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import Anthropic from '@anthropic-ai/sdk';
+import { generateWithRetry } from '@/lib/claude';
 import { createTrainingResult } from '@/lib/db';
-
-const client = new Anthropic();
 
 export async function POST(request: NextRequest) {
   try {
@@ -16,13 +14,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'targetSentence and userTypedText are required' }, { status: 400 });
     }
 
-    const response = await client.messages.create({
-      model: 'claude-sonnet-4-20250514',
-      max_tokens: 2048,
-      messages: [
-        {
-          role: 'user',
-          content: `You are an encouraging English listening coach evaluating a Japanese speaker's DICTATION performance. The user listened to a sentence read aloud (via TTS) and typed what they heard.
+    const responseText = await generateWithRetry(`You are an encouraging English listening coach evaluating a Japanese speaker's DICTATION performance. The user listened to a sentence read aloud (via TTS) and typed what they heard.
 
 ## Target sentence (what was spoken):
 "${targetSentence}"
@@ -54,15 +46,10 @@ Return ONLY a valid JSON object (no markdown):
   ],
   "feedback": "2-3 sentences in Japanese. Be encouraging. Highlight what was done well FIRST.",
   "improvements": "1-2 sentence summary in Japanese of what to focus on next."
-}`,
-        },
-      ],
-    });
+}`);
 
-    const content = response.content[0];
-    if (content.type !== 'text') throw new Error('Unexpected response type');
 
-    let jsonText = content.text.trim();
+    let jsonText = responseText.trim();
     if (jsonText.startsWith('```')) {
       jsonText = jsonText.replace(/^```(?:json)?\s*\n?/, '').replace(/\n?```\s*$/, '');
     }

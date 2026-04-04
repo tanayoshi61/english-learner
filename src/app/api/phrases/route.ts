@@ -37,24 +37,36 @@ export async function POST(request: NextRequest) {
     const savedPhrases: Phrase[] = [];
 
     for (const extraction of phrases) {
+      // Skip entries with missing required fields
+      if (!extraction.japanese || !extraction.translations?.length) {
+        continue;
+      }
+
+      // Filter out translations with missing english
+      const validTranslations = extraction.translations.filter((t) => t.english);
+      if (validTranslations.length === 0) {
+        continue;
+      }
+
       const phrase = createPhrase(
         sessionId ?? null,
         extraction.japanese,
-        extraction.context,
-        extraction.category
+        extraction.context ?? null,
+        extraction.category ?? null
       );
 
-      for (const t of extraction.translations) {
+      for (const t of validTranslations) {
         const translation = createTranslation(
           phrase.id,
           t.english,
           t.pronunciation ?? null,
-          t.register,
-          t.usage_note,
-          t.example_sentence
+          t.register ?? 'neutral',
+          t.usage_note ?? null,
+          t.example_sentence ?? null
         );
 
         for (const p of t.paraphrases ?? []) {
+          if (!p.english) continue;
           createParaphrase(
             translation.id,
             p.english,
@@ -68,14 +80,14 @@ export async function POST(request: NextRequest) {
 
       savedPhrases.push({
         ...phrase,
-        translations: extraction.translations.map((t, i) => ({
+        translations: validTranslations.map((t, i) => ({
           id: i,
           phrase_id: phrase.id,
           english: t.english,
           pronunciation: t.pronunciation ?? null,
-          register: t.register,
-          usage_note: t.usage_note,
-          example_sentence: t.example_sentence,
+          register: t.register ?? 'neutral',
+          usage_note: t.usage_note ?? null,
+          example_sentence: t.example_sentence ?? null,
         })),
       });
     }

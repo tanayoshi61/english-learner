@@ -6,6 +6,11 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import RadarChart from '@/components/RadarChart';
 import SpeechRecorder from '@/components/SpeechRecorder';
+import DictationMode from '@/components/DictationMode';
+import ShadowingMode from '@/components/ShadowingMode';
+import TTSPlayer from '@/components/TTSPlayer';
+
+const STORAGE_KEY = 'training-practice-data';
 
 interface Passage {
   domain: string;
@@ -29,6 +34,8 @@ interface EvalStats {
   avgOverall: number;
 }
 
+type TrainingMode = 'read-aloud' | 'dictation' | 'shadowing';
+
 export default function DashboardPage() {
   const [dueCount, setDueCount] = useState<number | null>(null);
   const [totalCount, setTotalCount] = useState<number | null>(null);
@@ -36,6 +43,15 @@ export default function DashboardPage() {
   const [loading, setLoading] = useState(true);
   const [practice, setPractice] = useState<PracticeData | null>(null);
   const [generating, setGenerating] = useState(false);
+  const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
+  const [mode, setMode] = useState<TrainingMode>('read-aloud');
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) setPractice(JSON.parse(saved));
+    } catch { /* ignore */ }
+  }, []);
 
   useEffect(() => {
     async function fetchStats() {
@@ -71,10 +87,13 @@ export default function DashboardPage() {
 
   async function generatePractice() {
     setGenerating(true);
+    setSelectedIdx(null);
     try {
       const res = await fetch('/api/practice', { method: 'POST' });
       if (res.ok) {
-        setPractice(await res.json());
+        const newData = await res.json();
+        setPractice(newData);
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(newData));
       }
     } catch {
       // ignore
@@ -83,10 +102,22 @@ export default function DashboardPage() {
     }
   }
 
+  function handleNext() {
+    if (!practice) return;
+    const nextIdx = (selectedIdx ?? 0) + 1;
+    if (nextIdx < practice.passages.length) {
+      setSelectedIdx(nextIdx);
+    } else {
+      setSelectedIdx(null);
+    }
+  }
+
+  const selectedPassage = selectedIdx !== null ? practice?.passages[selectedIdx] : null;
+
   return (
     <div className="space-y-6 py-6">
       <div>
-        <h1 className="text-2xl font-bold text-slate-900">ダッシュボード</h1>
+        <h1 className="text-2xl font-bold text-slate-900">Dashboard</h1>
         <p className="text-slate-500 mt-1 text-sm">会議の文字起こしから英語表現を学びましょう</p>
       </div>
 
@@ -144,7 +175,7 @@ export default function DashboardPage() {
         </Link>
       </div>
 
-      {/* Practice dialogue section */}
+      {/* Practice + Training section */}
       <div>
         <div className="flex items-center justify-between mb-3">
           <h2 className="text-base font-semibold text-slate-800">Today&apos;s Sentence</h2>
@@ -181,25 +212,95 @@ export default function DashboardPage() {
           </div>
         )}
 
-        {practice && !generating && (
+        {/* Passage list — select one to train */}
+        {practice && !generating && !selectedPassage && (
           <div className="space-y-3">
             {practice.passages.map((passage, i) => (
-              <div key={i} className="bg-white rounded-lg border border-slate-200 p-4 space-y-2">
+              <button
+                key={i}
+                onClick={() => { setSelectedIdx(i); setMode('read-aloud'); }}
+                className="w-full text-left bg-white rounded-lg border border-slate-200 p-4 hover:border-blue-300 hover:shadow-md transition-all space-y-1"
+              >
                 <Badge variant="secondary" className="text-xs">{passage.domain}</Badge>
-                <p className="text-slate-900 leading-relaxed text-sm">{passage.sentence}</p>
+                <p className="text-sm text-slate-900 leading-relaxed">{passage.sentence}</p>
                 {passage.translation && (
-                  <p className="text-slate-500 leading-relaxed text-xs">{passage.translation}</p>
+                  <p className="text-xs text-slate-500">{passage.translation}</p>
                 )}
-                <div className="border-t border-slate-100 pt-2">
-                  <SpeechRecorder targetSentence={passage.sentence} />
-                </div>
-              </div>
+              </button>
             ))}
+          </div>
+        )}
 
-            <div className="text-right">
-              <Link href="/practice" className="text-xs text-slate-500 hover:text-slate-700 underline">
-                詳細を見る
-              </Link>
+        {/* Selected passage — training area */}
+        {selectedPassage && (
+          <div className="space-y-4">
+            <button
+              onClick={() => setSelectedIdx(null)}
+              className="text-sm text-slate-500 hover:text-slate-700 transition-colors"
+            >
+              &larr; センテンス選択に戻る
+            </button>
+
+            <div className="bg-white rounded-lg border border-slate-200 p-5 space-y-4">
+              <Badge variant="secondary" className="text-xs">{selectedPassage.domain}</Badge>
+
+              {/* Mode tabs */}
+              <div className="flex gap-1 bg-slate-100 rounded-lg p-1">
+                {([
+                  { key: 'read-aloud' as const, label: 'Read Aloud' },
+                  { key: 'dictation' as const, label: 'Dictation' },
+                  { key: 'shadowing' as const, label: 'Shadowing' },
+                ] as const).map((tab) => (
+                  <button
+                    key={tab.key}
+                    onClick={() => setMode(tab.key)}
+                    className={`flex-1 px-3 py-1.5 rounded-md text-sm font-medium transition-colors ${
+                      mode === tab.key
+                        ? 'bg-white text-slate-900 shadow-sm'
+                        : 'text-slate-500 hover:text-slate-700'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+
+              {/* Read Aloud mode */}
+              {mode === 'read-aloud' && (
+                <div className="space-y-3">
+                  <p className="text-slate-900 leading-relaxed text-base">{selectedPassage.sentence}</p>
+                  {selectedPassage.translation && (
+                    <p className="text-slate-500 leading-relaxed text-sm">{selectedPassage.translation}</p>
+                  )}
+                  {selectedPassage.tips && (
+                    <p className="text-xs text-slate-500 border-t border-slate-100 pt-2">{selectedPassage.tips}</p>
+                  )}
+                  <div className="border-t border-slate-100 pt-2">
+                    <TTSPlayer text={selectedPassage.sentence} />
+                  </div>
+                  <div className="border-t border-slate-100 pt-3">
+                    <SpeechRecorder targetSentence={selectedPassage.sentence} />
+                  </div>
+                </div>
+              )}
+
+              {/* Dictation mode */}
+              {mode === 'dictation' && (
+                <DictationMode
+                  key={`dictation-${selectedIdx}`}
+                  sentence={selectedPassage.sentence}
+                  onNext={handleNext}
+                />
+              )}
+
+              {/* Shadowing mode */}
+              {mode === 'shadowing' && (
+                <ShadowingMode
+                  key={`shadowing-${selectedIdx}`}
+                  sentence={selectedPassage.sentence}
+                  onNext={handleNext}
+                />
+              )}
             </div>
           </div>
         )}

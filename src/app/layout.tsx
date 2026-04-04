@@ -59,18 +59,6 @@ export default function RootLayout({
               >
                 Browse
               </Link>
-              <Link
-                href="/practice"
-                className="px-3 py-1.5 rounded-md text-sm text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors"
-              >
-                Practice
-              </Link>
-              <Link
-                href="/training"
-                className="px-3 py-1.5 rounded-md text-sm text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors"
-              >
-                Training
-              </Link>
             </nav>
           </div>
         </header>
