@@ -30,11 +30,13 @@ ${expressions.map((e) => `- [${e.category}] "${e.english}"`).join('\n')}`
 - Each passage: ONE sentence, 60-80 words, natural spoken English
 - Use contractions, hedging, discourse markers — sound native
 - Distribute phrases across passages naturally
-- "sentence" and "tips" in English only. "translation" and "phrases_used" in Japanese.
+- CRITICAL: "sentence", "domain", and "tips" MUST be 100% English. No Japanese characters allowed in these fields.
+- "translation" is a Japanese translation of the sentence.
+- "phrases_used" lists the original Japanese phrases that were incorporated.
 ${expressionSection}
 
 ## JSON output
-{"passages":[{"domain":"...","sentence":"...","translation":"Japanese translation","phrases_used":["日本語"],"tips":"pronunciation tips"}],"unused_phrases":["..."]}
+{"passages":[{"domain":"...","sentence":"English only sentence here","translation":"日本語訳","phrases_used":["日本語フレーズ"],"tips":"English pronunciation tips"}],"unused_phrases":["..."]}
 
 ## Phrases
 ${phraseList.join('\n')}`);
